@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import ListMcpResourcesInput
 from clawd_code_sdk.models.output_types import ListMcpResourcesOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class ListMcpResourcesTool(BaseClaudeCodeTool):
 
     kind: Literal["list_mcp_resources"] = Field("list_mcp_resources", init=False)
 
-    tool_name: ClassVar[ToolName] = "ListMcpResources"
-    description: ClassVar[str] = "Lists available MCP resources."
-    input_type: ClassVar[type[ListMcpResourcesInput]] = ListMcpResourcesInput
-    output_type: ClassVar[type[ListMcpResourcesOutput]] = ListMcpResourcesOutput
+    tool_name: ClassVar = "ListMcpResources"
+    description: ClassVar = "Lists available MCP resources."
+    input_type: ClassVar = ListMcpResourcesInput
+    output_type: ClassVar = ListMcpResourcesOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import WebFetchInput
 from clawd_code_sdk.models.output_types import WebFetchOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class WebFetchTool(BaseClaudeCodeTool):
 
     kind: Literal["web_fetch"] = Field("web_fetch", init=False)
 
-    tool_name: ClassVar[ToolName] = "WebFetch"
-    description: ClassVar[str] = "Fetches content from a URL and processes it with AI."
-    input_type: ClassVar[type[WebFetchInput]] = WebFetchInput
-    output_type: ClassVar[type[WebFetchOutput]] = WebFetchOutput
+    tool_name: ClassVar = "WebFetch"
+    description: ClassVar = "Fetches content from a URL and processes it with AI."
+    input_type: ClassVar = WebFetchInput
+    output_type: ClassVar = WebFetchOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

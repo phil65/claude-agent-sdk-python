@@ -2,12 +2,42 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Literal
 
-from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict
 
-from clawd_code_sdk.models.base import ToolName
+from clawd_code_sdk.models.input_types import ToolInput
+from clawd_code_sdk.models.output_types import ToolUseResult
+
+
+if TYPE_CHECKING:
+    from mcp.types import Tool, ToolAnnotations
+
+
+ClaudeCodeToolKind = Literal[
+    "ask_user_question",
+    "bash",
+    "bash_output",
+    "enter_plan_mode",
+    "enter_worktree",
+    "exit_plan_mode",
+    "exit_worktree",
+    "file_edit",
+    "file_read",
+    "file_write",
+    "glob",
+    "grep",
+    "kill_bash",
+    "list_mcp_resources",
+    "notebook_edit",
+    "read_mcp_resource",
+    "skill",
+    "task",
+    "todo_write",
+    "tool_search",
+    "web_fetch",
+    "web_search",
+]
 
 
 class BaseClaudeCodeTool(BaseModel):
@@ -23,29 +53,28 @@ class BaseClaudeCodeTool(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    kind: str
-    """pydantic-ai-style tool kind discriminator."""
-
-    tool_name: ClassVar[ToolName]
+    tool_name: ClassVar[str]
     """The Claude Code tool name as it appears on the wire."""
 
     description: ClassVar[str]
     """Human-readable description of what the tool does."""
 
-    input_type: ClassVar[type[Any]]
+    input_type: ClassVar[type[ToolInput]]
     """TypedDict describing the tool's input schema."""
 
-    output_type: ClassVar[type[Any]]
+    output_type: ClassVar[type[ToolUseResult]]
     """TypedDict describing the tool's output schema."""
 
-    config_type: ClassVar[type[Any] | None] = None
+    config_type: ClassVar[type | None] = None
     """Optional dataclass for per-tool configuration."""
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         """Return MCP tool annotations with hints for UI / permission decisions."""
+        from mcp.types import ToolAnnotations
+
         return ToolAnnotations(title=self.tool_name)
 
-    def to_mcp_tool(self) -> Any:
+    def to_mcp_tool(self) -> Tool:
         """Convert to an MCP Tool object."""
         from mcp.types import Tool
 

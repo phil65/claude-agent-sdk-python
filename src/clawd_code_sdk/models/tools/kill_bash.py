@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import KillShellInput
 from clawd_code_sdk.models.output_types import KillShellOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class KillBashTool(BaseClaudeCodeTool):
 
     kind: Literal["kill_bash"] = Field("kill_bash", init=False)
 
-    tool_name: ClassVar[ToolName] = "KillBash"
-    description: ClassVar[str] = "Kills a running background bash shell."
-    input_type: ClassVar[type[KillShellInput]] = KillShellInput
-    output_type: ClassVar[type[KillShellOutput]] = KillShellOutput
+    tool_name: ClassVar = "KillBash"
+    description: ClassVar = "Kills a running background bash shell."
+    input_type: ClassVar = KillShellInput
+    output_type: ClassVar = KillShellOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

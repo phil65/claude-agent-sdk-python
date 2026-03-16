@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import GrepInput
 from clawd_code_sdk.models.output_types import GrepOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class GrepTool(BaseClaudeCodeTool):
 
     kind: Literal["grep"] = Field("grep", init=False)
 
-    tool_name: ClassVar[ToolName] = "Grep"
-    description: ClassVar[str] = "Powerful search built on ripgrep with regex support."
-    input_type: ClassVar[type[GrepInput]] = GrepInput
-    output_type: ClassVar[type[GrepOutput]] = GrepOutput
+    tool_name: ClassVar = "Grep"
+    description: ClassVar = "Powerful search built on ripgrep with regex support."
+    input_type: ClassVar = GrepInput
+    output_type: ClassVar = GrepOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

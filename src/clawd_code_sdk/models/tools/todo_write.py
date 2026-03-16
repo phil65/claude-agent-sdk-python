@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import TodoWriteInput
 from clawd_code_sdk.models.output_types import TodoWriteOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class TodoWriteTool(BaseClaudeCodeTool):
 
     kind: Literal["todo_write"] = Field("todo_write", init=False)
 
-    tool_name: ClassVar[ToolName] = "TodoWrite"
-    description: ClassVar[str] = "Creates and manages a structured task list."
-    input_type: ClassVar[type[TodoWriteInput]] = TodoWriteInput
-    output_type: ClassVar[type[TodoWriteOutput]] = TodoWriteOutput
+    tool_name: ClassVar = "TodoWrite"
+    description: ClassVar = "Creates and manages a structured task list."
+    input_type: ClassVar = TodoWriteInput
+    output_type: ClassVar = TodoWriteOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

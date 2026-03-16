@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import AskUserQuestionInput
 from clawd_code_sdk.models.options import AskUserQuestionToolConfig
 from clawd_code_sdk.models.output_types import AskUserQuestionOutput
@@ -19,11 +18,11 @@ class AskUserQuestionTool(BaseClaudeCodeTool):
 
     kind: Literal["ask_user_question"] = Field("ask_user_question", init=False)
 
-    tool_name: ClassVar[ToolName] = "AskUserQuestion"
-    description: ClassVar[str] = "Asks the user clarifying questions with structured options."
-    input_type: ClassVar[type[AskUserQuestionInput]] = AskUserQuestionInput
-    output_type: ClassVar[type[AskUserQuestionOutput]] = AskUserQuestionOutput
-    config_type: ClassVar[type[AskUserQuestionToolConfig]] = AskUserQuestionToolConfig
+    tool_name: ClassVar = "AskUserQuestion"
+    description: ClassVar = "Asks the user clarifying questions with structured options."
+    input_type: ClassVar = AskUserQuestionInput
+    output_type: ClassVar = AskUserQuestionOutput
+    config_type: ClassVar = AskUserQuestionToolConfig
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

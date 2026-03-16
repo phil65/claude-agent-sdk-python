@@ -7,7 +7,6 @@ from typing import ClassVar, Literal
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from clawd_code_sdk.models.base import ToolName
 from clawd_code_sdk.models.input_types import ExitWorktreeInput
 from clawd_code_sdk.models.output_types import ExitWorktreeOutput
 from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
@@ -18,10 +17,10 @@ class ExitWorktreeTool(BaseClaudeCodeTool):
 
     kind: Literal["exit_worktree"] = Field("exit_worktree", init=False)
 
-    tool_name: ClassVar[ToolName] = "ExitWorktree"
-    description: ClassVar[str] = "Exits and optionally removes a git worktree."
-    input_type: ClassVar[type[ExitWorktreeInput]] = ExitWorktreeInput
-    output_type: ClassVar[type[ExitWorktreeOutput]] = ExitWorktreeOutput
+    tool_name: ClassVar = "ExitWorktree"
+    description: ClassVar = "Exits and optionally removes a git worktree."
+    input_type: ClassVar = ExitWorktreeInput
+    output_type: ClassVar = ExitWorktreeOutput
 
     def get_mcp_annotations(self) -> ToolAnnotations:
         return ToolAnnotations(

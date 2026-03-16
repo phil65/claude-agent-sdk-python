@@ -1,7 +1,7 @@
 """Claude Code built-in tool descriptors."""
 
 from clawd_code_sdk.models.tools.ask_user_question import AskUserQuestionTool
-from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool
+from clawd_code_sdk.models.tools.base import BaseClaudeCodeTool, ClaudeCodeToolKind
 from clawd_code_sdk.models.tools.bash import BashTool
 from clawd_code_sdk.models.tools.bash_output import BashOutputTool
 from clawd_code_sdk.models.tools.enter_plan_mode import EnterPlanModeTool
@@ -56,6 +56,7 @@ __all__ = [
     "BashOutputTool",
     "BashTool",
     "ClaudeCodeTool",
+    "ClaudeCodeToolKind",
     "EnterPlanModeTool",
     "EnterWorktreeTool",
     "ExitPlanModeTool",
