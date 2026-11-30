@@ -39,6 +39,10 @@ _UNION_TITLE_MAP: dict[str, tuple[str, str]] = {
         "MarketplaceSource",
         "anyOf",
     ),
+    (
+        "properties.extraKnownMarketplaces.additionalProperties.properties.source"
+        ".anyOf.7.properties.plugins.items.properties.source"
+    ): ("PluginSource", "anyOf"),
     "properties.strictKnownMarketplaces.items": ("StrictMarketplace", "anyOf"),
     "properties.blockedMarketplaces.items": ("BlockedMarketplace", "anyOf"),
 }
@@ -55,7 +59,7 @@ def _resolve_path(schema: dict, dotted_path: str) -> dict:
     """Resolve a dotted key path like 'properties.foo.items' into the schema."""
     obj = schema
     for part in dotted_path.split("."):
-        obj = obj[part]
+        obj = obj[int(part)] if isinstance(obj, list) else obj[part]
     return obj
 
 
@@ -105,6 +109,30 @@ def _quote_descriptions(node: object) -> None:
             _quote_descriptions(value)
 
 
+def _drop_union_enum_defaults(node: object) -> int:
+    """Drop `default` from anyOf properties whose default is a value of an enum variant.
+
+    datamodel-codegen 0.54.1 builds such a default from the last (model) variant, e.g.
+    `theme` (enum | `^custom:.+` pattern, default "dark") became `Theme("dark")`, which
+    fails the pattern when the model is created. The default stays in the description;
+    only set fields are sent to the CLI anyway.
+    """
+    count = 0
+    if isinstance(node, dict):
+        variants = node.get("anyOf")
+        if isinstance(variants, list) and "default" in node:
+            enums = [v.get("enum", []) for v in variants if isinstance(v, dict)]
+            if any(node["default"] in e for e in enums):
+                del node["default"]
+                count += 1
+        for value in node.values():
+            count += _drop_union_enum_defaults(value)
+    elif isinstance(node, list):
+        for value in node:
+            count += _drop_union_enum_defaults(value)
+    return count
+
+
 def preprocess_schema() -> None:
     """Add title fields to unnamed anyOf/oneOf variants for better class names.
 
@@ -137,6 +165,8 @@ def preprocess_schema() -> None:
                     item["title"] = f"{parent_name}By{_to_pascal(req[0])}"
                     titled_count += 1
     _quote_descriptions(schema)
+    dropped = _drop_union_enum_defaults(schema)
+    print(f"  Dropped {dropped} union defaults")
 
     with Path(TEMP_SCHEMA_TITLED).open("w") as f:
         json.dump(schema, f, indent=2)
