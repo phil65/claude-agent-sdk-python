@@ -133,6 +133,23 @@ def _drop_union_enum_defaults(node: object) -> int:
     return count
 
 
+FLAG_ONLY_EFFORT_LEVELS = ["max"]
+"""Effort levels the flag settings layer takes but a settings file doesn't.
+
+SchemaStore describes the settings *file*, where ``max`` is not accepted (session-only). This
+SDK only sends ``ClaudeCodeSettings`` to the flag layer (``apply_flag_settings``, ``--settings``),
+whose ``effortLevel`` is ``EffortLevel`` including ``max`` (``applyFlagSettings`` in sdk.d.ts).
+"""
+
+
+def _allow_flag_only_effort(schema: dict) -> None:
+    """Add the flag-layer-only effort levels to ``effortLevel`` (see FLAG_ONLY_EFFORT_LEVELS)."""
+    prop = schema["properties"]["effortLevel"]
+    for level in FLAG_ONLY_EFFORT_LEVELS:
+        if level not in prop["enum"]:
+            prop["enum"].append(level)
+
+
 def preprocess_schema() -> None:
     """Add title fields to unnamed anyOf/oneOf variants for better class names.
 
@@ -165,6 +182,7 @@ def preprocess_schema() -> None:
                     item["title"] = f"{parent_name}By{_to_pascal(req[0])}"
                     titled_count += 1
     _quote_descriptions(schema)
+    _allow_flag_only_effort(schema)
     dropped = _drop_union_enum_defaults(schema)
     print(f"  Dropped {dropped} union defaults")
 

@@ -24,3 +24,14 @@ async def test_only_set_fields_are_sent() -> None:
     await client.apply_flag_settings(ClaudeCodeSettings(effort_level="low"))
 
     assert query.requests == [SDKControlApplyFlagSettingsRequest(settings={"effortLevel": "low"})]
+
+
+async def test_max_effort_is_a_flag_setting() -> None:
+    """``max`` is session-only: not in a settings file, but the flag layer takes it."""
+    client = ClaudeSDKClient(ClaudeAgentOptions())
+    query = _RecordingQuery()
+    client._query = cast(Any, query)
+
+    await client.apply_flag_settings(ClaudeCodeSettings(effort_level="max"))
+
+    assert query.requests == [SDKControlApplyFlagSettingsRequest(settings={"effortLevel": "max"})]
