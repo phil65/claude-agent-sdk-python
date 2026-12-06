@@ -34,7 +34,7 @@ class _NullTransport(Transport):
 def test_plugins_go_as_flags_by_default() -> None:
     options = ClaudeAgentOptions(plugins=[SdkPluginConfig(path="/p")], mcp_servers={})
     args = to_cli_args(options)
-    assert args[args.index("--plugin-dir") + 1] == "/p"
+    assert "--plugin-dir=/p" in args
     assert "--await-initialize" not in args
     assert options.initialize_plugins() is None
 

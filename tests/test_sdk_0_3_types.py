@@ -163,7 +163,7 @@ def test_thinking_flags() -> None:
     opts = ClaudeAgentOptions(thinking=ThinkingConfigAdaptive(display="omitted"))
     args = to_cli_args(opts)
     assert "--thinking=adaptive" in args
-    assert args[args.index("--thinking-display") + 1] == "omitted"
+    assert "--thinking-display=omitted" in args
     assert "--thinking=disabled" in to_cli_args(
         ClaudeAgentOptions(thinking=ThinkingConfigDisabled())
     )
@@ -176,9 +176,9 @@ def test_new_cli_option_flags() -> None:
         plugins=[SdkPluginConfig(path="/p", skip_mcp_discovery=True)],
     )
     args = to_cli_args(opts)
-    assert args[args.index("--permission-prompts") + 1] == "none"
+    assert "--permission-prompts=none" in args
     assert "--project-config-root=/repo" in args
-    assert args[args.index("--plugin-dir-no-mcp") + 1] == "/p"
+    assert "--plugin-dir-no-mcp=/p" in args
 
 
 def test_status_message_carries_user_message_uuids() -> None:

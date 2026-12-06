@@ -101,3 +101,24 @@ def test_windows_lookup_uses_only_absolute_path_entries(
             assert find_cli() == str(absolute / "claude.exe")
     finally:
         find_cli.cache_clear()
+
+
+def test_dash_leading_values_stay_bound_to_their_flag() -> None:
+    """Option values go out as ``--flag=value``, so a leading dash is no flag (upstream #1501)."""
+    args = to_cli_args(
+        ClaudeAgentOptions(
+            model="--dangerously-skip-permissions",
+            add_dirs=["-dir"],
+            agent="-a",
+            worktree="-wt",
+            settings="-settings.json",
+            mcp_servers="-mcp.json",
+        )
+    )
+    assert "--dangerously-skip-permissions" not in args
+    assert "--model=--dangerously-skip-permissions" in args
+    assert "--add-dir=-dir" in args
+    assert "--agent=-a" in args
+    assert "--worktree=-wt" in args
+    assert args[args.index("--settings") + 1] == "./-settings.json"
+    assert "--mcp-config=-mcp.json" in args

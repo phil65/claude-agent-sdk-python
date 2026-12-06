@@ -83,16 +83,11 @@ class TestSubprocessCLITransport:
         )
 
         cmd = transport._build_command()
-        assert "--allowedTools" in cmd
-        assert "Read,Write" in cmd
-        assert "--disallowedTools" in cmd
-        assert "Bash" in cmd
-        assert "--model" in cmd
-        assert "claude-sonnet-4-5" in cmd
-        assert "--permission-mode" in cmd
-        assert "acceptEdits" in cmd
-        assert "--max-turns" in cmd
-        assert "5" in cmd
+        assert "--allowedTools=Read,Write" in cmd
+        assert "--disallowedTools=Bash" in cmd
+        assert "--model=claude-sonnet-4-5" in cmd
+        assert "--permission-mode=acceptEdits" in cmd
+        assert "--max-turns=5" in cmd
 
     def test_connect_close(self):
         """Test connect and close lifecycle."""
@@ -501,33 +496,27 @@ class TestSubprocessCLITransport:
         opts = ClaudeAgentOptions(tools=["Read", "Edit", "Bash"])
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
-        assert "--tools" in cmd
-        tools_idx = cmd.index("--tools")
-        assert cmd[tools_idx + 1] == "Read,Edit,Bash"
+        assert "--tools=Read,Edit,Bash" in cmd
 
     def test_build_command_with_tools_empty_array(self):
         """Test building CLI command with tools as empty array (disables all tools)."""
         opts = ClaudeAgentOptions(tools=[])
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
-        assert "--tools" in cmd
-        tools_idx = cmd.index("--tools")
-        assert cmd[tools_idx + 1] == ""
+        assert "--tools=" in cmd
 
     def test_build_command_with_tools_preset(self):
         """Test building CLI command with tools preset."""
         opts = ClaudeAgentOptions(tools={"type": "preset", "preset": "claude_code"})
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
-        assert "--tools" in cmd
-        tools_idx = cmd.index("--tools")
-        assert cmd[tools_idx + 1] == "default"
+        assert "--tools=default" in cmd
 
     def test_build_command_without_tools(self):
         """Test building CLI command without tools option (default None)."""
         transport = self._make_transport()
         cmd = transport._build_command()
-        assert "--tools" not in cmd
+        assert not any(arg.startswith("--tools") for arg in cmd)
 
     async def test_concurrent_writes_are_serialized(self):
         """Test that concurrent write() calls are serialized by the lock.

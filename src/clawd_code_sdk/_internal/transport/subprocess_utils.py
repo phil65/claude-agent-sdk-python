@@ -175,48 +175,56 @@ def reject_windows_batch_cli(cli_path: str) -> None:
 
 
 def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
+    """Build the CLI flags for the options.
 
-    cmd = []
+    Option values go out attached to their flag as one ``--flag=value`` argument, as the
+    TypeScript SDK sends them, so a value starting with dashes (a model name, a path) is
+    never read as a flag of its own (upstream #1501). Not attached: ``--settings`` and
+    ``--mcp-config`` (two arguments as in the TypeScript SDK; a dash-leading path is
+    attached or prefixed) and ``extra_args`` without a dash-leading value (the flag may
+    take no value, and the CLI rejects ``--flag=value`` for those).
+    """
+    cmd: list[str] = []
     match options.tools:
         case []:
-            cmd.extend(["--tools", ""])
+            cmd.append("--tools=")
         case list() as tools:
-            cmd.extend(["--tools", ",".join(tools)])
+            cmd.append(f"--tools={','.join(tools)}")
         case {"type": "preset"}:
-            cmd.extend(["--tools", "default"])
+            cmd.append("--tools=default")
 
     if options.allowed_tools is not None:
-        cmd.extend(["--allowedTools", ",".join(options.allowed_tools)])
+        cmd.append(f"--allowedTools={','.join(options.allowed_tools)}")
 
     if options.max_turns:
-        cmd.extend(["--max-turns", str(options.max_turns)])
+        cmd.append(f"--max-turns={options.max_turns}")
 
     if options.max_budget_usd is not None:
-        cmd.extend(["--max-budget-usd", str(options.max_budget_usd)])
+        cmd.append(f"--max-budget-usd={options.max_budget_usd}")
 
     if options.task_budget is not None:
-        cmd.extend(["--task-budget", str(options.task_budget)])
+        cmd.append(f"--task-budget={options.task_budget}")
 
     if options.disallowed_tools:
-        cmd.extend(["--disallowedTools", ",".join(options.disallowed_tools)])
+        cmd.append(f"--disallowedTools={','.join(options.disallowed_tools)}")
 
     if options.model:
-        cmd.extend(["--model", options.model])
+        cmd.append(f"--model={options.model}")
 
     if options.fallback_model:
-        cmd.extend(["--fallback-model", options.fallback_model])
+        cmd.append(f"--fallback-model={options.fallback_model}")
 
     if options.context_1m:
-        cmd.extend(["--betas", "context-1m-2025-08-07"])
+        cmd.append("--betas=context-1m-2025-08-07")
 
     if isinstance(options.on_permission, str):
-        cmd.extend(["--permission-prompt-tool", options.on_permission])
+        cmd.append(f"--permission-prompt-tool={options.on_permission}")
 
     if options.permission_mode:
-        cmd.extend(["--permission-mode", options.permission_mode])
+        cmd.append(f"--permission-mode={options.permission_mode}")
 
     if options.permission_prompts:
-        cmd.extend(["--permission-prompts", options.permission_prompts])
+        cmd.append(f"--permission-prompts={options.permission_prompts}")
 
     if options.project_config_root is not None:
         cmd.append(f"--project-config-root={options.project_config_root}")
@@ -242,7 +250,7 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
             if fork:
                 cmd.append("--fork-session")
         case FromPR(pr=pr, fork=fork):
-            cmd.extend(["--from-pr", str(pr)])
+            cmd.append(f"--from-pr={pr}")
             if fork:
                 cmd.append("--fork-session")
         case _ as unreachable:
@@ -253,12 +261,14 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
 
     # Handle settings and sandbox: merge sandbox into settings if both are provided
     if settings_value := options.build_settings_value():
+        # Two arguments (as the TypeScript SDK sends it). A value starting with "-"
+        # can only be a file path: "./" keeps the file and stops it reading as a flag.
+        if settings_value.startswith("-"):
+            settings_value = f"./{settings_value}"
         cmd.extend(["--settings", settings_value])
 
     if options.add_dirs:
-        # Convert all paths to strings and add each directory
-        for directory in options.add_dirs:
-            cmd.extend(["--add-dir", str(directory)])
+        cmd.extend(f"--add-dir={directory}" for directory in options.add_dirs)
 
     match options.mcp_servers:
         case dict():
@@ -266,18 +276,20 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
                 dct = anyenv.dump_json({"mcpServers": servers_for_cli})
                 cmd.extend(["--mcp-config", dct])
 
+        case str() | Path() as path if str(path).startswith("-"):
+            cmd.append(f"--mcp-config={path}")
         case str() | Path() as path if str(path):
             cmd.extend(["--mcp-config", str(path)])
 
     if options.agent:
-        cmd.extend(["--agent", options.agent])
+        cmd.append(f"--agent={options.agent}")
 
     if options.allow_dangerously_skip_permissions:
         # Allows switching to bypassPermissions; --dangerously-skip-permissions would start in it
         cmd.append("--allow-dangerously-skip-permissions")
 
     if options.debug_file:
-        cmd.extend(["--debug-file", options.debug_file])
+        cmd.append(f"--debug-file={options.debug_file}")
 
     if options.strict_mcp_config:
         cmd.append("--strict-mcp-config")
@@ -292,7 +304,7 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
         case True:
             cmd.append("--worktree")
         case str():
-            cmd.extend(["--worktree", options.worktree])
+            cmd.append(f"--worktree={options.worktree}")
 
     if options.chrome:
         cmd.append("--chrome")
@@ -310,9 +322,9 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
     for plugin in options.plugins if options.initialize_plugins() is None else ():
         match plugin:
             case SdkPluginConfig(skip_mcp_discovery=True):
-                cmd.extend(["--plugin-dir-no-mcp", plugin.path])
+                cmd.append(f"--plugin-dir-no-mcp={plugin.path}")
             case SdkPluginConfig():
-                cmd.extend(["--plugin-dir", plugin.path])
+                cmd.append(f"--plugin-dir={plugin.path}")
             case _:
                 raise ValueError(f"Unsupported plugin type: {plugin.type}")
 
@@ -332,16 +344,16 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
         case ThinkingConfigAdaptive(display=display):
             cmd.append("--thinking=adaptive")
             if display:
-                cmd.extend(["--thinking-display", display])
+                cmd.append(f"--thinking-display={display}")
         case ThinkingConfigEnabled(budget_tokens=budget, display=display):
-            cmd.extend(["--max-thinking-tokens", str(budget)])
+            cmd.append(f"--max-thinking-tokens={budget}")
             if display:
-                cmd.extend(["--thinking-display", display])
+                cmd.append(f"--thinking-display={display}")
         case ThinkingConfigDisabled():
             cmd.append("--thinking=disabled")
 
     if options.effort is not None:
-        cmd.extend(["--effort", options.effort])
+        cmd.append(f"--effort={options.effort}")
 
     if options.disable_parallel_tool_use:
         cmd.append("--disable-parallel-tool-use")

@@ -11,4 +11,4 @@ def test_allowing_bypass_does_not_start_in_bypass() -> None:
     )
     assert "--allow-dangerously-skip-permissions" in args
     assert "--dangerously-skip-permissions" not in args
-    assert args[args.index("--permission-mode") + 1] == "default"
+    assert "--permission-mode=default" in args
