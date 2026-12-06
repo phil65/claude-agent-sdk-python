@@ -7,16 +7,14 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import subprocess
-import sys
-from typing import TYPE_CHECKING, Any, Literal, assert_never
+from typing import TYPE_CHECKING, Literal, assert_never
 from urllib.parse import urlsplit
 
 import anyenv
+from stdiorpc import is_windows_batch_path
 
 from clawd_code_sdk._errors import (
     CLIConnectionError,
-    CLIJSONDecodeError as SDKJSONDecodeError,
     CLINotFoundError,
 )
 from clawd_code_sdk.models import (
@@ -32,9 +30,7 @@ from clawd_code_sdk.models import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Mapping
-
-    from anyio.streams.text import TextReceiveStream
+    from collections.abc import Mapping
 
     from clawd_code_sdk.models import ClaudeAgentOptions
 
@@ -42,15 +38,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MINIMUM_CLAUDE_CODE_VERSION = "2.0.0"
-
-# Platform-specific process creation flags
-# On Windows, CREATE_NO_WINDOW prevents a visible console window from appearing
-# when spawning the CLI subprocess, which improves UX for GUI applications
-CREATION_FLAGS = (
-    subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
-    if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW")
-    else 0
-)
 
 
 def check_claude_version(version: str | None) -> None:
@@ -133,22 +120,8 @@ def find_cli() -> str:
 
 
 def is_windows_batch_cli(cli_path: str) -> bool:
-    """Whether ``cli_path`` names a .bat/.cmd batch script on Windows (always False elsewhere).
-
-    Plain string logic rather than pathlib, so it behaves the same in tests on
-    POSIX. Every path component is checked, not only the last one: Win32
-    normalizes paths (``.``/``..``, trailing dots and spaces) before opening
-    them, and every such spelling still has to name the .bat/.cmd component
-    somewhere. Splitting on ":" covers NTFS stream specs (``claude.cmd:s``,
-    ``claude:x.cmd``) and drive prefixes (``C:claude.cmd``). (Upstream #1127.)
-    """
-    if platform.system() != "Windows":
-        return False
-    return any(
-        segment.rstrip(". ").lower().endswith((".bat", ".cmd"))
-        for component in cli_path.replace("\\", "/").split("/")
-        for segment in component.split(":")
-    )
+    """Whether ``cli_path`` names a .bat/.cmd batch script on Windows (always False elsewhere)."""
+    return platform.system() == "Windows" and is_windows_batch_path(cli_path)
 
 
 def reject_windows_batch_cli(cli_path: str) -> None:
@@ -467,95 +440,3 @@ def get_env_vars(options: ClaudeAgentOptions) -> dict[str, str]:
     if cwd := options.cwd:
         process_env["PWD"] = str(cwd)
     return process_env
-
-
-class LineFramer:
-    """Reassembles complete lines from a stream that yields arbitrary chunks.
-
-    anyio's TextReceiveStream yields CHUNKS (one per receive() call, up to 64KiB
-    on the asyncio backend), not lines, so a large line spans several chunks and
-    a chunk boundary can fall anywhere, including inside a JSON string value.
-    Splitting on newlines and never stripping a chunk is what keeps whitespace
-    at the seam intact. (Backported from upstream #1083.)
-    """
-
-    def __init__(self) -> None:
-        # Only ever holds fragments of the line currently being received, none
-        # of which contain a newline. Joining once a newline arrives keeps
-        # reassembly linear in the line's size.
-        self._pending: list[str] = []
-        self.pending_len = 0
-
-    def push(self, chunk: str) -> list[str]:
-        """Add a chunk, returning any lines it completed."""
-        self._pending.append(chunk)
-        self.pending_len += len(chunk)
-        if "\n" not in chunk:
-            return []
-        *lines, tail = "".join(self._pending).split("\n")
-        self._pending, self.pending_len = [tail], len(tail)
-        return lines
-
-    def flush(self) -> str:
-        """Take the trailing partial line, if any."""
-        line = "".join(self._pending)
-        self._pending, self.pending_len = [], 0
-        return line
-
-
-def parse_stdout_line(line: str) -> dict[str, Any] | None:
-    """Parse one complete line of the CLI's NDJSON stdout.
-
-    Returns None for lines that carry no message: blank lines, and non-JSON
-    output such as ``[SandboxDebug] ...`` that some CLI builds write to stdout.
-    A line that looks like JSON but does not parse is corrupt (with proper
-    line framing no later data could complete it), so it raises rather than
-    silently dropping a message.
-    """
-    # `line` is a complete line, so surrounding whitespace (e.g. the "\r" of a
-    # CRLF) is meaningless. Only chunks must never be stripped.
-    stripped = line.strip()
-    if not stripped:
-        return None
-    if not stripped.startswith("{"):
-        logger.debug("Skipping non-JSON line from CLI stdout: %s", stripped[:200])
-        return None
-    try:
-        return anyenv.load_json(stripped, return_type=dict)
-    except anyenv.JsonLoadError as e:
-        raise SDKJSONDecodeError(stripped[:200], e) from e
-
-
-async def parse_stream(
-    stream: TextReceiveStream,
-    max_buffer_size: int,
-) -> AsyncIterator[dict[str, Any]]:
-    """Yield the JSON messages of the CLI's NDJSON stdout, one per line."""
-    framer = LineFramer()
-
-    def guard(length: int) -> None:
-        """Bound a single message, whether it is complete yet or not."""
-        if length > max_buffer_size:
-            raise SDKJSONDecodeError(
-                f"JSON message exceeded {max_buffer_size=}b",
-                ValueError(f"buffer_length={length} exceeds {max_buffer_size=}"),
-            )
-
-    async for chunk in stream:
-        for line in framer.push(chunk):
-            guard(len(line))
-            if (data := parse_stdout_line(line)) is not None:
-                yield data
-        guard(framer.pending_len)
-
-    # The CLI terminates every message with "\n", so a residual tail means either
-    # a producer that omits the final newline (yield it) or one cut off
-    # mid-write (unrecoverable, drop it).
-    tail = framer.flush()
-    try:
-        data = parse_stdout_line(tail)
-    except SDKJSONDecodeError:
-        logger.debug("Dropping truncated JSON at end of CLI stdout: %s", tail[:200])
-        data = None
-    if data is not None:
-        yield data

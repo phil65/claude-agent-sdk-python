@@ -1,15 +1,13 @@
 """Tests for Claude SDK transport layer."""
 
-from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
 import sys
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 import uuid
 
 import anyio
-from anyio.streams.text import TextSendStream
 import pytest
 
 from clawd_code_sdk._errors import CLIConnectionError, CLINotFoundError
@@ -90,34 +88,34 @@ class TestSubprocessCLITransport:
         assert "--max-turns=5" in cmd
 
     def test_connect_close(self):
-        """Test connect and close lifecycle."""
+        """Test connect and close lifecycle with graceful stdin-EOF exit."""
 
         async def _test():
-            with patch("anyio.open_process") as mock_exec:
-                # Mock main process
-                mock_process = MagicMock()
-                mock_process.returncode = None
-                mock_process.terminate = MagicMock()
-
-                # Simulate graceful exit: wait() sets returncode to 0
-                async def _graceful_wait():
-                    mock_process.returncode = 0
-
-                mock_process.wait = AsyncMock(side_effect=_graceful_wait)
-                mock_process.stdout = MagicMock()
-                mock_process.stderr = MagicMock()
-                # Mock stdin with aclose method
-                mock_stdin = MagicMock()
-                mock_stdin.aclose = AsyncMock()
-                mock_process.stdin = mock_stdin
-                mock_exec.return_value = mock_process
-                transport = self._make_transport()
+            transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=sys.executable))
+            cmd = [sys.executable, "-c", "import sys; sys.stdin.read()"]
+            with patch.object(transport, "_build_command", return_value=cmd):
                 await transport.connect()
-                assert transport._process is not None
+                channel = transport._channel
+                assert channel is not None
+                assert transport.is_ready()
                 await transport.close()
-                # Process should exit gracefully without needing SIGTERM
-                mock_process.terminate.assert_not_called()
-                mock_process.wait.assert_called()
+                # Process should exit gracefully on stdin EOF without needing SIGTERM
+                assert channel.returncode == 0
+                assert transport._channel is None
+                assert not transport.is_ready()
+
+        anyio.run(_test)
+
+    def test_connect_with_nonexistent_cli(self):
+        """Test that connect raises CLINotFoundError when cli_path doesn't exist."""
+
+        async def _test():
+            opts = ClaudeAgentOptions(cli_path="/this/cli/does/not/exist")
+            transport = SubprocessCLITransport(options=opts)
+            with pytest.raises(CLINotFoundError) as exc_info:
+                await transport.connect()
+
+            assert "/this/cli/does/not/exist" in str(exc_info.value)
 
         anyio.run(_test)
 
@@ -258,137 +256,71 @@ class TestSubprocessCLITransport:
         mcp_idx = cmd.index("--mcp-config")
         assert cmd[mcp_idx + 1] == json_config
 
+    @staticmethod
+    async def _capture_subprocess_env(options: ClaudeAgentOptions) -> dict[str, str]:
+        """Spawn a real Python child via SubprocessCLITransport and return its os.environ."""
+        transport = SubprocessCLITransport(options=options)
+        cmd = [sys.executable, "-c", "import json, os; print(json.dumps(dict(os.environ)))"]
+        with patch.object(transport, "_build_command", return_value=cmd):
+            await transport.connect()
+            try:
+                messages = [msg async for msg in transport.read_messages()]
+            finally:
+                await transport.close()
+        assert len(messages) == 1
+        return messages[0]
+
     def test_env_vars_passed_to_subprocess(self):
         """Test that custom environment variables are passed to the subprocess."""
 
         async def _test():
             test_value = f"test-{uuid.uuid4().hex[:8]}"
-            custom_env = {"MY_TEST_VAR": test_value}
-            options = ClaudeAgentOptions(env=custom_env)
-            # Mock the subprocess to capture the env argument
-            with patch("anyio.open_process", new_callable=AsyncMock) as mock_open_process:
-                # Mock main process
-                mock_process = MagicMock()
-                mock_process.stdout = MagicMock()
-                mock_stdin = MagicMock()
-                mock_stdin.aclose = AsyncMock()  # Add async aclose method
-                mock_process.stdin = mock_stdin
-                mock_process.returncode = None
-                mock_open_process.return_value = mock_process
-                transport = self._make_transport(options=options)
-                await transport.connect()
-                # One process: no version probe
-                assert mock_open_process.call_count == 1
-                # Check the second call (main process) for env vars
-                second_call_kwargs = mock_open_process.call_args_list[0].kwargs
-                assert "env" in second_call_kwargs
-                env_passed = second_call_kwargs["env"]
-                # Check that custom env var was passed
-                assert env_passed["MY_TEST_VAR"] == test_value
-                # Verify SDK identifier is present
-                assert "CLAUDE_CODE_ENTRYPOINT" in env_passed
-                assert env_passed["CLAUDE_CODE_ENTRYPOINT"] == "sdk-py"
-                # Verify system env vars are also included with correct values
-                if "PATH" in os.environ:
-                    assert "PATH" in env_passed
-                    assert env_passed["PATH"] == os.environ["PATH"]
+            options = ClaudeAgentOptions(cli_path=sys.executable, env={"MY_TEST_VAR": test_value})
+            env_passed = await self._capture_subprocess_env(options)
+            assert env_passed["MY_TEST_VAR"] == test_value
+            assert env_passed["CLAUDE_CODE_ENTRYPOINT"] == "sdk-py"
+            if "PATH" in os.environ:
+                assert env_passed["PATH"] == os.environ["PATH"]
 
         anyio.run(_test)
 
-    def test_claudecode_env_var_is_filtered(self):
+    def test_claudecode_env_var_is_filtered(self, monkeypatch: pytest.MonkeyPatch):
         """Test that CLAUDECODE env var is filtered from subprocess to prevent nesting detection."""
+        monkeypatch.setenv("CLAUDECODE", "1")
 
         async def _test():
-            # Simulate running inside Claude Code
-            os.environ["CLAUDECODE"] = "1"
-            options = ClaudeAgentOptions()
-
-            # Mock the subprocess to capture the env argument
-            with patch("anyio.open_process", new_callable=AsyncMock) as mock_open_process:
-                # Mock main process
-                mock_process = MagicMock()
-                mock_process.stdout = MagicMock()
-                mock_stdin = MagicMock()
-                mock_stdin.aclose = AsyncMock()
-                mock_process.stdin = mock_stdin
-                mock_process.returncode = None
-                mock_open_process.return_value = mock_process
-                transport = self._make_transport(options=options)
-                await transport.connect()
-                # One process: no version probe
-                assert mock_open_process.call_count == 1
-                # Check the second call (main process) for env vars
-                second_call_kwargs = mock_open_process.call_args_list[0].kwargs
-                assert "env" in second_call_kwargs
-                env_passed = second_call_kwargs["env"]
-                # CLAUDECODE should NOT be in env (filtered to prevent nesting detection)
-                assert "CLAUDECODE" not in env_passed
-                # But other vars should be present
-                assert "CLAUDE_CODE_ENTRYPOINT" in env_passed
-                assert env_passed["CLAUDE_CODE_ENTRYPOINT"] == "sdk-py"
+            options = ClaudeAgentOptions(cli_path=sys.executable)
+            env_passed = await self._capture_subprocess_env(options)
+            assert "CLAUDECODE" not in env_passed
+            assert env_passed["CLAUDE_CODE_ENTRYPOINT"] == "sdk-py"
 
         anyio.run(_test)
 
-    def test_claudecode_can_be_explicitly_set(self):
+    def test_claudecode_can_be_explicitly_set(self, monkeypatch: pytest.MonkeyPatch):
         """Test that CLAUDECODE can be explicitly set via options env if needed."""
+        monkeypatch.setenv("CLAUDECODE", "1")
 
         async def _test():
-            # Simulate running inside Claude Code
-            os.environ["CLAUDECODE"] = "1"
-            # User explicitly wants CLAUDECODE set (unusual but allowed)
-            options = ClaudeAgentOptions(env={"CLAUDECODE": "1"})
-            # Mock the subprocess to capture the env argument
-            with patch("anyio.open_process", new_callable=AsyncMock) as mock_open_process:
-                # Mock main process
-                mock_process = MagicMock()
-                mock_process.stdout = MagicMock()
-                mock_stdin = MagicMock()
-                mock_stdin.aclose = AsyncMock()
-                mock_process.stdin = mock_stdin
-                mock_process.returncode = None
-                mock_open_process.return_value = mock_process
-                transport = self._make_transport(options=options)
-                await transport.connect()
-                # Verify open_process was called twice
-                assert mock_open_process.call_count == 1
-                # Check the second call (main process) for env vars
-                second_call_kwargs = mock_open_process.call_args_list[0].kwargs
-                assert "env" in second_call_kwargs
-                env_passed = second_call_kwargs["env"]
-                # CLAUDECODE SHOULD be in env because user explicitly provided it
-                assert "CLAUDECODE" in env_passed
-                assert env_passed["CLAUDECODE"] == "1"
+            options = ClaudeAgentOptions(cli_path=sys.executable, env={"CLAUDECODE": "1"})
+            env_passed = await self._capture_subprocess_env(options)
+            assert env_passed["CLAUDECODE"] == "1"
 
         anyio.run(_test)
 
     @pytest.mark.skipif(sys.platform == "win32", reason="`user` is POSIX-only (ignored on Windows)")
     def test_connect_as_different_user(self):
-        """Test connect as different user."""
+        """Test connect forwards user to StdioChannel.spawn on POSIX."""
 
         async def _test():
-            custom_user = "claude"
-            options = ClaudeAgentOptions(user=custom_user)
-
-            # Mock the subprocess to capture the env argument
-            with patch("anyio.open_process", new_callable=AsyncMock) as mock_open_process:
-                # Mock main process
-                mock_process = MagicMock()
-                mock_process.stdout = MagicMock()
-                mock_stdin = MagicMock()
-                mock_stdin.aclose = AsyncMock()  # Add async aclose method
-                mock_process.stdin = mock_stdin
-                mock_process.returncode = None
-                mock_open_process.return_value = mock_process
+            options = ClaudeAgentOptions(user="claude")
+            with patch(
+                "clawd_code_sdk._internal.transport.subprocess_cli.StdioChannel.spawn"
+            ) as mock_spawn:
+                mock_spawn.return_value = MagicMock()
                 transport = self._make_transport(options=options)
                 await transport.connect()
-                # One process: no version probe
-                assert mock_open_process.call_count == 1
-                # Check the second call (main process) for user
-                second_call_kwargs = mock_open_process.call_args_list[0].kwargs
-                assert "user" in second_call_kwargs
-                user_passed = second_call_kwargs["user"]
-                # Check that user was passed
-                assert user_passed == "claude"
+                assert mock_spawn.call_count == 1
+                assert mock_spawn.call_args.kwargs["user"] == "claude"
 
         anyio.run(_test)
 
@@ -519,101 +451,65 @@ class TestSubprocessCLITransport:
         assert not any(arg.startswith("--tools") for arg in cmd)
 
     async def test_concurrent_writes_are_serialized(self):
-        """Test that concurrent write() calls are serialized by the lock.
+        """Test that concurrent write() calls are serialized without interleaving.
 
         When parallel subagents invoke MCP tools, they trigger concurrent write()
-        calls. Without the _write_lock, concurrent access would fail.
-
-        Uses a real subprocess with the same stream setup as production:
-        process.stdin -> TextSendStream
+        calls. StdioChannel serializes enqueued frames atomically on its Rust
+        writer queue so every JSON line arrives intact.
         """
-        # Create a real subprocess that consumes stdin (cross-platform)
-        cmd = [sys.executable, "-c", "import sys; sys.stdin.read()"]
-        process = await anyio.open_process(cmd)
-        opts = ClaudeAgentOptions(cli_path="/usr/bin/claude")
-        transport = self._make_transport(options=opts)
-
-        # Same setup as production: TextSendStream wrapping process.stdin
-        transport._ready = True
-        transport._process = MagicMock(returncode=None)
-        assert process.stdin
-        transport._stdin_stream = TextSendStream(process.stdin)
-        # Spawn concurrent writes - the lock should serialize them
-        num_writes = 10
+        echo_code = "import sys\nfor line in sys.stdin:\n    print(line, end='', flush=True)\n"
+        transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=sys.executable))
+        num_writes = 25
         errors: list[Exception] = []
-        try:
+        with patch.object(
+            transport, "_build_command", return_value=[sys.executable, "-c", echo_code]
+        ):
+            await transport.connect()
+            try:
 
-            async def do_write(i: int):
-                try:
-                    await transport.write(f'{{"msg": {i}}}\n')
-                except Exception as e:
-                    errors.append(e)
+                async def do_write(i: int):
+                    try:
+                        payload = json.dumps({"msg": i, "pad": "x" * 2048}) + "\n"
+                        await transport.write(payload)
+                    except Exception as e:
+                        errors.append(e)
 
-            async with anyio.create_task_group() as tg:
-                for i in range(num_writes):
-                    tg.start_soon(do_write, i)
+                async with anyio.create_task_group() as tg:
+                    for i in range(num_writes):
+                        tg.start_soon(do_write, i)
 
-            # All writes should succeed - the lock serializes them
-            assert len(errors) == 0, f"Got errors: {errors}"
-        finally:
-            process.terminate()
-            await process.wait()
+                await transport.end_input()
+                messages = [msg async for msg in transport.read_messages()]
+            finally:
+                await transport.close()
 
-    async def test_concurrent_writes_fail_without_lock(self):
-        """Verify that without the lock, concurrent writes can cause errors.
+        assert errors == []
+        assert len(messages) == num_writes
+        assert {msg["msg"] for msg in messages} == set(range(num_writes))
+        assert all(len(msg["pad"]) == 2048 for msg in messages)
 
-        Uses a real subprocess with the same stream setup as production.
-        Replaces the write lock with a no-op and verifies that the lock
-        is what protects concurrent access.
-        """
-        # Create a real subprocess that consumes stdin (cross-platform)
-        cmd = [sys.executable, "-c", "import sys; sys.stdin.read()"]
-        process = await anyio.open_process(cmd)
-        opts = ClaudeAgentOptions(cli_path="/usr/bin/claude")
-        transport = self._make_transport(options=opts)
-        # Same setup as production
-        transport._ready = True
-        transport._process = MagicMock(returncode=None)
-        assert process.stdin
-        transport._stdin_stream = TextSendStream(process.stdin)
+    async def test_end_input_half_closes_stdin_and_blocks_further_writes(self):
+        """end_input() closes stdin (sending EOF) while stdout remains readable."""
+        code = (
+            "import json, sys\n"
+            "lines = [json.loads(line) for line in sys.stdin if line.strip()]\n"
+            "print(json.dumps({'received': len(lines)}), flush=True)\n"
+        )
+        transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=sys.executable))
+        with patch.object(transport, "_build_command", return_value=[sys.executable, "-c", code]):
+            await transport.connect()
+            try:
+                await transport.write('{"n": 1}\n{"n": 2}\n')
+                await transport.end_input()
 
-        try:
-            # Replace lock with no-op to remove serialization
-            class NoOpLock:
-                @asynccontextmanager
-                async def __call__(self):
-                    yield
+                with pytest.raises(CLIConnectionError, match="not ready for writing"):
+                    await transport.write('{"n": 3}\n')
 
-                async def __aenter__(self):
-                    return self
+                messages = [msg async for msg in transport.read_messages()]
+            finally:
+                await transport.close()
 
-                async def __aexit__(self, *args):
-                    pass
-
-            transport._write_lock = NoOpLock()  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-
-            # Without the lock, writes may interleave. We verify the lock
-            # exists and is used by checking the serialized test passes
-            # but this one has no ordering guarantee.
-            num_writes = 10
-            results: list[bool] = []
-
-            async def do_write(i: int):
-                try:
-                    await transport.write(f'{{"msg": {i}}}\n')
-                    results.append(True)
-                except Exception:
-                    results.append(False)
-
-            async with anyio.create_task_group() as tg:
-                for i in range(num_writes):
-                    tg.start_soon(do_write, i)
-
-            # All writes attempted
-            assert len(results) == num_writes
-        finally:
-            process.terminate()
-            await process.wait()
+        assert messages == [{"received": 2}]
 
     def test_build_command_agents_always_via_initialize(self):
         """Test that --agents is NEVER passed via CLI.

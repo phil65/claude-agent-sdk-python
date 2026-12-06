@@ -10,14 +10,13 @@ import stat
 import sys
 import textwrap
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import anyio
 import pytest
 
-from clawd_code_sdk._internal.transport.subprocess_cli import (
-    _ACTIVE_CHILDREN,
-    SubprocessCLITransport,
-)
+from clawd_code_sdk._errors import ProcessError
+from clawd_code_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from clawd_code_sdk.models import ClaudeAgentOptions
 
 
@@ -55,9 +54,10 @@ async def test_close_does_not_cancel_caller(tmp_path: Path) -> None:
     options = ClaudeAgentOptions(cli_path=_fake_cli(tmp_path), stderr=stderr_lines.append)
     transport = SubprocessCLITransport(options=options)
     await transport.connect()
-    process = transport._process
-    assert process is not None
-    assert process in _ACTIVE_CHILDREN
+    channel = transport._channel
+    assert channel is not None
+    assert channel.pid is not None
+    assert transport.is_ready()
     await anyio.sleep(0.2)  # let the stderr reader pick up the line
 
     await transport.close()
@@ -67,8 +67,10 @@ async def test_close_does_not_cancel_caller(tmp_path: Path) -> None:
     await anyio.sleep(0.01)
     assert asyncio.current_task() is not None
     assert not asyncio.current_task().cancelling()  # type: ignore[union-attr]
-    assert process.returncode is not None
-    assert process not in _ACTIVE_CHILDREN
+    assert channel.returncode is not None
+    assert channel.closed
+    assert transport._channel is None
+    assert not transport.is_ready()
     assert stderr_lines == ["starting up"]
 
 
@@ -77,15 +79,15 @@ async def test_close_from_cancelled_scope_still_reaps_child(tmp_path: Path) -> N
     options = ClaudeAgentOptions(cli_path=_fake_cli(tmp_path))
     transport = SubprocessCLITransport(options=options)
     await transport.connect()
-    process = transport._process
-    assert process is not None
+    channel = transport._channel
+    assert channel is not None
 
     with anyio.CancelScope() as scope:
         scope.cancel()
         await transport.close()
 
-    assert process.returncode is not None
-    assert process not in _ACTIVE_CHILDREN
+    assert channel.returncode is not None
+    assert transport._channel is None
 
 
 def _chatty_cli(tmp_path: Path) -> Path:
@@ -113,18 +115,31 @@ async def test_close_drains_stdout_while_the_cli_exits(tmp_path: Path) -> None:
     """Unread stdout filled the pipe: the CLI blocked and was SIGTERMed after 5 s."""
     transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=_chatty_cli(tmp_path)))
     await transport.connect()
-    process = transport._process
-    assert process is not None
+    channel = transport._channel
+    assert channel is not None
     loop = asyncio.get_running_loop()
     start = loop.time()
     await transport.close()
-    assert process.returncode == 0
+    assert channel.returncode == 0
     assert loop.time() - start < 4
 
 
-def test_stderr_tail_is_bounded() -> None:
-    transport = SubprocessCLITransport()
-    for i in range(10_000):
-        transport._stderr_lines.append(str(i))
-    assert len(transport._stderr_lines) <= 1000
-    assert transport._stderr_lines[-1] == "9999"
+async def test_stderr_tail_is_bounded() -> None:
+    """Stderr captured for ProcessError is bounded to the last 1000 lines."""
+    transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=sys.executable))
+    code = "import sys\nfor i in range(3000):\n    sys.stderr.write(f'{i}\\n')\nsys.exit(1)\n"
+    with patch.object(transport, "_build_command", return_value=[sys.executable, "-c", code]):
+        await transport.connect()
+        try:
+            with pytest.raises(ProcessError) as exc_info:
+                async for _ in transport.read_messages():
+                    pass
+        finally:
+            await transport.close()
+
+    assert exc_info.value.exit_code == 1
+    assert exc_info.value.stderr is not None
+    lines = exc_info.value.stderr.splitlines()
+    assert len(lines) == 1000
+    assert lines[0] == "2000"
+    assert lines[-1] == "2999"

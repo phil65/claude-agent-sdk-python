@@ -1,8 +1,11 @@
 """Tests for subprocess transport buffering edge cases."""
 
 import json
-from typing import TYPE_CHECKING, Any
-from unittest.mock import AsyncMock, MagicMock
+from pathlib import Path
+import sys
+import tempfile
+from typing import Any
+from unittest.mock import patch
 
 import anyio
 import pytest
@@ -15,35 +18,51 @@ from clawd_code_sdk._internal.transport.subprocess_cli import (
 from clawd_code_sdk.models import ClaudeAgentOptions
 
 
-if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
-
-DEFAULT_CLI_PATH = "/usr/bin/claude"
-
-
-def make_options(**kwargs: Any) -> ClaudeAgentOptions:
-    """Construct ClaudeAgentOptions with a default CLI path for tests."""
-    cli_path = kwargs.pop("cli_path", DEFAULT_CLI_PATH)
-    assert isinstance(cli_path, str)
-    return ClaudeAgentOptions(cli_path=cli_path, **kwargs)
+_EMIT_CHUNKS_SCRIPT = (
+    "import json, os, sys\n"
+    "chunks = json.loads(open(sys.argv[1], encoding='utf-8').read())\n"
+    "for chunk in chunks:\n"
+    "    os.write(1, chunk.encode('utf-8'))\n"
+)
 
 
-class MockTextReceiveStream:
-    """Mock TextReceiveStream for testing."""
+async def _read_chunks(
+    chunks: list[str],
+    *,
+    max_buffer_size: int | None = None,
+) -> list[dict[str, Any]]:
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as f:
+        json.dump(chunks, f)
+        chunks_path = f.name
 
-    def __init__(self, lines: list[str]) -> None:
-        self.lines = lines
-        self.index = 0
+    opts = ClaudeAgentOptions(cli_path=sys.executable, max_buffer_size=max_buffer_size)
+    transport = SubprocessCLITransport(options=opts)
+    cmd = [sys.executable, "-c", _EMIT_CHUNKS_SCRIPT, chunks_path]
+    try:
+        with patch.object(transport, "_build_command", return_value=cmd):
+            await transport.connect()
+            try:
+                return [msg async for msg in transport.read_messages()]
+            finally:
+                await transport.close()
+    finally:
+        Path(chunks_path).unlink(missing_ok=True)
 
-    def __aiter__(self) -> AsyncIterator[str]:
-        return self
 
-    async def __anext__(self) -> str:
-        if self.index >= len(self.lines):
-            raise StopAsyncIteration
-        line = self.lines[self.index]
-        self.index += 1
-        return line
+async def _read_script(
+    code: str,
+    *,
+    max_buffer_size: int | None = None,
+) -> list[dict[str, Any]]:
+    opts = ClaudeAgentOptions(cli_path=sys.executable, max_buffer_size=max_buffer_size)
+    transport = SubprocessCLITransport(options=opts)
+    cmd = [sys.executable, "-c", code]
+    with patch.object(transport, "_build_command", return_value=cmd):
+        await transport.connect()
+        try:
+            return [msg async for msg in transport.read_messages()]
+        finally:
+            await transport.close()
 
 
 class TestSubprocessBuffering:
@@ -60,14 +79,7 @@ class TestSubprocessBuffering:
             json_obj1 = {"type": "message", "id": "msg1", "content": "First message"}
             json_obj2 = {"type": "result", "id": "res1", "status": "completed"}
             buffered_line = json.dumps(json_obj1) + "\n" + json.dumps(json_obj2)
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([buffered_line])  # type: ignore[assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # type: ignore[assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks([buffered_line])
             assert len(messages) == 2
             assert messages[0]["type"] == "message"
             assert messages[0]["id"] == "msg1"
@@ -85,14 +97,7 @@ class TestSubprocessBuffering:
             json_obj1 = {"type": "message", "content": "Line 1\nLine 2\nLine 3"}
             json_obj2 = {"type": "result", "data": "Some\nMultiline\nContent"}
             buffered_line = json.dumps(json_obj1) + "\n" + json.dumps(json_obj2)
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([buffered_line])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks([buffered_line])
             assert len(messages) == 2
             assert messages[0]["content"] == "Line 1\nLine 2\nLine 3"
             assert messages[1]["data"] == "Some\nMultiline\nContent"
@@ -106,14 +111,7 @@ class TestSubprocessBuffering:
             json_obj1 = {"type": "message", "id": "msg1"}
             json_obj2 = {"type": "result", "id": "res1"}
             buffered_line = json.dumps(json_obj1) + "\n\n\n" + json.dumps(json_obj2)
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([buffered_line])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks([buffered_line])
             assert len(messages) == 2
             assert messages[0]["id"] == "msg1"
             assert messages[1]["id"] == "res1"
@@ -143,14 +141,7 @@ class TestSubprocessBuffering:
             part1 = complete_json[:100]
             part2 = complete_json[100:250]
             part3 = complete_json[250:]
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([part1, part2, part3])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks([part1, part2, part3])
             assert len(messages) == 1
             assert messages[0]["type"] == "assistant"
             assert len(messages[0]["message"]["content"]) == 2
@@ -180,14 +171,7 @@ class TestSubprocessBuffering:
             chunks = [
                 complete_json[i : i + chunk_size] for i in range(0, len(complete_json), chunk_size)
             ]
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream(chunks)  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks(chunks)
             assert len(messages) == 1
             assert messages[0]["type"] == "user"
             assert (
@@ -201,18 +185,15 @@ class TestSubprocessBuffering:
         """Test that exceeding buffer size raises an appropriate error."""
 
         async def _test() -> None:
-            huge_incomplete = '{"data": "' + "x" * (_DEFAULT_MAX_BUFFER_SIZE + 1000)
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([huge_incomplete])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            with pytest.raises(Exception) as exc_info:  # noqa: PT011
-                _messages = [msg async for msg in transport.read_messages()]
+            size = _DEFAULT_MAX_BUFFER_SIZE + 1000
+            code = (
+                "import sys\n"
+                f"sys.stdout.write('{{\"data\": \"' + 'x' * {size})\n"
+                "sys.stdout.flush()\n"
+            )
+            with pytest.raises(CLIJSONDecodeError) as exc_info:
+                await _read_script(code)
 
-            assert isinstance(exc_info.value, CLIJSONDecodeError)
             assert "exceeded" in str(exc_info.value)
             assert "max_buffer_size" in str(exc_info.value)
 
@@ -224,18 +205,8 @@ class TestSubprocessBuffering:
         async def _test() -> None:
             custom_limit = 512
             huge_incomplete = '{"data": "' + "x" * (custom_limit + 10)
-            opts = make_options(max_buffer_size=custom_limit)
-            transport = SubprocessCLITransport(options=opts)
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream([huge_incomplete])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-
             with pytest.raises(CLIJSONDecodeError) as exc_info:
-                async for _ in transport.read_messages():
-                    pass
+                await _read_chunks([huge_incomplete], max_buffer_size=custom_limit)
 
             assert f"max_buffer_size={custom_limit}b" in str(exc_info.value)
 
@@ -258,14 +229,7 @@ class TestSubprocessBuffering:
                 large_json[1000:3000],
                 large_json[3000:] + "\n" + msg3,
             ]
-            transport = SubprocessCLITransport()
-            mock_process = MagicMock()
-            mock_process.returncode = None
-            mock_process.wait = AsyncMock(return_value=None)
-            transport._process = mock_process
-            transport._stdout_stream = MockTextReceiveStream(lines)  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            transport._stderr_stream = MockTextReceiveStream([])  # pyright: ignore[reportAttributeAccessIssue]  # ty:ignore[invalid-assignment]
-            messages = [msg async for msg in transport.read_messages()]
+            messages = await _read_chunks(lines)
             assert len(messages) == 3
             assert messages[0]["type"] == "system"
             assert messages[0]["subtype"] == "start"

@@ -66,11 +66,11 @@ async def test_connect_refuses_batch_script_before_spawning() -> None:
     transport = SubprocessCLITransport(ClaudeAgentOptions(cli_path=r"C:\npm\claude.cmd"))
     with (
         patch("platform.system", return_value="Windows"),
-        patch("anyio.open_process") as open_process,
+        patch("clawd_code_sdk._internal.transport.subprocess_cli.StdioChannel.spawn") as spawn,
         pytest.raises(CLIConnectionError, match="batch script"),
     ):
         await transport.connect()
-    open_process.assert_not_called()
+    spawn.assert_not_called()
 
 
 # --- Windows CLI discovery (upstream #1484) ---
