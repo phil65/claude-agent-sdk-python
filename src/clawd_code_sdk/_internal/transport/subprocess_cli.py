@@ -172,13 +172,18 @@ class SubprocessCLITransport(Transport):
             )
             self._ready = True
             self._read_error = None
-        except FileNotFoundError as e:
-            # Check if the error comes from the working directory or the CLI
+        except OSError as e:
+            # Check if the error comes from a missing working directory (POSIX ENOENT or
+            # Windows ERROR_DIRECTORY=267) before mapping FileNotFoundError to CLINotFoundError.
             if (cwd := self._options.cwd) and not Path(cwd).exists():
                 error: Exception = CLIConnectionError(f"Working directory does not exist: {cwd}")
                 self._exit_error = error
                 raise error from e
-            error = CLINotFoundError(f"Claude Code not found at: {self._cli_path}")
+            if isinstance(e, FileNotFoundError):
+                error = CLINotFoundError(f"Claude Code not found at: {self._cli_path}")
+                self._exit_error = error
+                raise error from e
+            error = CLIConnectionError(f"Failed to start Claude Code: {e}")
             self._exit_error = error
             raise error from e
         except Exception as e:
