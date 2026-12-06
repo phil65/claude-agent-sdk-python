@@ -79,6 +79,24 @@ async def test_stream_reraises_typed_result_error() -> None:
         await query.close()
 
 
+async def test_keep_alive_is_dropped_and_keeps_the_result_error() -> None:
+    """A heartbeat between the error result and the exit is no progress (CLI 2.1.333+)."""
+    query = Query(transport=_ScriptedTransport([_REFUSED, {"type": "keep_alive"}]))
+    await query.start()
+    try:
+        received: list[dict[str, Any]] = []
+
+        async def drain() -> None:
+            async for message in query.receive_messages():
+                received.append(message)  # noqa: PERF401
+
+        with pytest.raises(ResultError):
+            await drain()
+        assert received == [_REFUSED]
+    finally:
+        await query.close()
+
+
 async def test_crash_after_progress_stays_process_error() -> None:
     frames = [_REFUSED, {"type": "assistant", "message": {"content": []}}]
     query = Query(transport=_ScriptedTransport(frames))

@@ -385,6 +385,9 @@ class Query:
                             inflight := self._inflight_requests.pop(cancel_id, None)
                         ):
                             inflight.cancel()
+                    case {"type": "keep_alive"}:
+                        # Liveness heartbeat (CLI 2.1.333+): no payload, receivers ignore it
+                        continue
                     case {"type": "result"}:
                         self._first_result_event.set()
                         self._last_error_result = message if message.get("is_error") else None
