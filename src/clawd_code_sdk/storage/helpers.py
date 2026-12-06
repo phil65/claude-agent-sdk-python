@@ -8,6 +8,7 @@ import functools
 import gc
 import json
 import logging
+import re
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -16,7 +17,7 @@ from pydantic import TypeAdapter, ValidationError
 
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Collection, Generator
     from pathlib import Path
 
     from clawd_code_sdk.storage.models import ClaudeJSONLEntry
@@ -131,8 +132,24 @@ def count_session_messages(session_path: Path) -> int:
     return count
 
 
-def read_session(session_path: Path) -> list[ClaudeJSONLEntry]:
-    """Read all entries from a session file."""
+@functools.cache
+def _type_pattern(types: frozenset[str]) -> re.Pattern[bytes]:
+    """Lines that may be entries of ``types`` (a byte check before parsing them)."""
+    names = b"|".join(re.escape(t.encode()) for t in sorted(types))
+    return re.compile(rb'"type"\s*:\s*"(?:' + names + rb')"')
+
+
+def read_session(
+    session_path: Path, *, types: Collection[str] | None = None
+) -> list[ClaudeJSONLEntry]:
+    """Read the entries of a session file.
+
+    Args:
+        session_path: The transcript (JSONL)
+        types: Only entries of these types (e.g. ``{"user", "assistant"}``). Lines of other
+            types are skipped before they are parsed: most lines of a transcript are other
+            entries (attachments, API requests), so this reads several times faster.
+    """
     entries: list[ClaudeJSONLEntry] = []
     if not session_path.exists():
         return entries
@@ -140,18 +157,26 @@ def read_session(session_path: Path) -> list[ClaudeJSONLEntry]:
     from clawd_code_sdk.storage.models import ClaudeUnknownEntry
 
     adapter = _entry_adapter()
+    wanted = frozenset(types) if types is not None else None
+    pattern = _type_pattern(wanted) if wanted else None
     # Bytes, not text: the JSON parser takes bytes, so decoding every line first is wasted work.
     with _gc_paused(), session_path.open("rb") as f:
         for raw_line in f:
             if not raw_line.strip():
                 continue
+            if wanted is not None and (pattern is None or not pattern.search(raw_line)):
+                continue  # Not one of the types (a match may still be another type: below)
             try:
+                # orjson to a dict, then validation: faster than pydantic's own JSON parsing
                 data = anyenv.load_json(raw_line, return_type=dict)
-                entry = adapter.validate_python(data)
-                entries.append(entry)
             except (anyenv.JsonLoadError, TypeError) as e:  # TypeError: not an object
                 msg = "Failed to parse JSONL line (path: %s, error: %s, raw_line: %s)"
                 logger.warning(msg, str(session_path), str(e), raw_line.decode(errors="replace"))
+                continue
+            if wanted is not None and data.get("type") not in wanted:
+                continue  # Matched the byte check, but is another type
+            try:
+                entries.append(adapter.validate_python(data))
             except ValidationError as e:
                 # A known type that doesn't match its model (a new field shape, say):
                 # keep the line as an unknown entry instead of losing it.
