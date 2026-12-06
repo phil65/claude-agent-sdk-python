@@ -198,6 +198,7 @@ from .hooks import (
     WorktreeCreateHookSpecificOutput,
     WorktreeRemoveHookInput,
     InstructionsLoadedHookInput,
+    InterruptHookInput,
 )
 from .input_types import (
     TOOL_INPUT_TYPES,
@@ -648,6 +649,7 @@ __all__ = [
     "InformationalSystemMessage",
     "InitSystemMessage",
     "InstructionsLoadedHookInput",
+    "InterruptHookInput",
     "JSONRPCError",
     "JSONRPCErrorResponse",
     "JSONRPCMessage",

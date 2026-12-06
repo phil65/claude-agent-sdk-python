@@ -26,7 +26,9 @@ CompactionTrigger = Literal["auto", "manual"]
 ElicitationMode = Literal["form", "url"]
 ElicitationAction = Literal["accept", "decline", "cancel"]
 FastModeState = Literal["off", "cooldown", "on"]
-PermissionDecisionClassification = Literal["user_temporary", "user_permanent", "user_reject"]
+PermissionDecisionClassification = Literal[
+    "user_temporary", "user_permanent", "user_reject", "config"
+]
 EffortLevel = Literal["low", "medium", "high", "xhigh", "max"]
 AssistantMessageError = Literal[
     "authentication_failed",
@@ -193,6 +195,10 @@ StartupFailureReason = Literal[
     "config_file_invalid",
     "managed_settings_not_delivered",
     "initialize_fields_not_delivered",
+    "resume_target_not_found",
+    "consumer_terms_review_in_terminal",
+    "consumer_terms_accept_on_web",
+    "org_signin_ended",
 ]
 IS_DEV = "pytest" in sys.modules
 SYSTEM_PROMPT_DYNAMIC_BOUNDARY = "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__"

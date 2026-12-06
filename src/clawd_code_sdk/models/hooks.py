@@ -24,6 +24,7 @@ HookEvent = Literal[
     "UserPromptSubmit",
     "Stop",
     "StopFailure",
+    "Interrupt",
     "SubagentStop",
     "UserPromptExpansion",
     "PreSkillShellCommand",
@@ -157,6 +158,8 @@ class McpServerProvenance(TypedDict):
 
     name: str
     source: str
+    built_in: NotRequired[Literal[True]]
+    """Only on tool hook inputs: the host app (Desktop, VS Code) says the server is its own."""
 
 
 # Hook input types - strongly typed for each hook event
@@ -251,6 +254,18 @@ class StopFailureHookInput(BaseHookInput):
     error: AssistantMessageError
     error_details: NotRequired[str]
     last_assistant_message: NotRequired[str]
+
+
+class InterruptHookInput(BaseHookInput):
+    """Input data for Interrupt hook events (an interrupt ended the main turn; output ignored)."""
+
+    hook_event_name: Literal["Interrupt"]
+    source: Literal["user", "session", "system"]
+    """Who stopped the turn."""
+    reason: Literal["stop", "permission_denied", "rewind", "other"]
+    """What ended the turn."""
+    via: NotRequired[Literal["terminal", "client"]]
+    """How the stop arrived, where known."""
 
 
 class SubagentStopHookInput(BaseHookInput):
@@ -546,6 +561,7 @@ HookInput = (
     | UserPromptSubmitHookInput
     | StopHookInput
     | StopFailureHookInput
+    | InterruptHookInput
     | SubagentStopHookInput
     | PreCompactHookInput
     | PostCompactHookInput

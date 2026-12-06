@@ -29,7 +29,7 @@ export declare type AccountInfo = {
     tokenSource?: string;
     apiKeySource?: string;
     /**
-     * Active API backend. Anthropic OAuth login only applies when "firstParty"; for 3P providers the other fields are absent and auth is external (AWS creds, gcloud ADC, etc.). "gateway" means the CLI is authenticated against an enterprise gateway.
+     * Active API backend. Anthropic OAuth login only applies when "firstParty"; for 3P providers the other fields are absent and auth is external (AWS creds, gcloud ADC, etc.). "gateway" means that requests go to an enterprise gateway: one that the CLI is signed in to, or the own gateway of an organization managed in Anthropic's Enterprise Admin Console, where the other fields stay.
      */
     apiProvider?: 'firstParty' | 'bedrock' | 'vertex' | 'foundry' | 'anthropicAws' | 'anthropicGoogleCloud' | 'mantle' | 'gateway';
 };
@@ -280,6 +280,8 @@ export declare type CanUseTool = (toolName: string, input: Record<string, unknow
 
 
 
+
+
     /**
      * Full permission prompt sentence rendered by the bridge (e.g.
      * "Claude wants to read foo.txt"). Use this as the primary prompt
@@ -306,6 +308,12 @@ export declare type CanUseTool = (toolName: string, input: Record<string, unknow
      * grants more than this ask's action, or a plugin started this call.
      */
     suppressAlwaysAllowRule?: boolean;
+
+
+
+
+
+
     /**
      * Unique identifier for this specific tool call within the assistant message.
      * Multiple tool calls in the same assistant message will have different toolUseIDs.
@@ -513,6 +521,7 @@ declare namespace coreTypes {
         HookJSONOutput,
         HookPermissionDecision,
         InstructionsLoadedHookInput,
+        InterruptHookInput,
         JsonSchemaOutputFormat,
         McpClaudeAIProxyServerConfig,
         McpHttpServerConfig,
@@ -722,8 +731,9 @@ export declare type CwdChangedHookSpecificOutput = {
  * Without `sessionStore`: removes `{sessionId}.jsonl` and the `{sessionId}/`
  * subagent-transcript subdirectory from the local projects dir. Throws if the
  * session is not found. If the subdirectory cannot be removed, throws after
- * the transcript is already deleted. A repeat call then throws "not found",
- * so delete the subdirectory yourself.
+ * the transcript is already deleted. A repeat call tries the subdirectory
+ * again and resolves. It throws "not found" if no record of the first call
+ * was kept; then delete the subdirectory yourself.
  *
  * @param sessionId - UUID of the session
  * @param options - `{ dir?, sessionStore? }`
@@ -1033,7 +1043,7 @@ export declare type GetSubagentMessagesOptions = {
     sessionStore?: SessionStore;
 };
 
-export declare const HOOK_EVENTS: readonly ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PostToolBatch', 'Notification', 'UserPromptSubmit', 'UserPromptExpansion', 'SessionStart', 'SessionEnd', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact', 'PreModelSwitch', 'PostModelSwitch', 'PermissionRequest', 'PermissionDenied', 'Setup', 'TeammateIdle', 'TaskCreated', 'TaskCompleted', 'Elicitation', 'ElicitationResult', 'ConfigChange', 'WorktreeCreate', 'WorktreeRemove', 'InstructionsLoaded', 'CwdChanged', 'FileChanged', 'DirectoryAdded', 'MessageDisplay', 'PreSkillShellCommand'];
+export declare const HOOK_EVENTS: readonly ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PostToolBatch', 'Notification', 'UserPromptSubmit', 'UserPromptExpansion', 'SessionStart', 'SessionEnd', 'Stop', 'StopFailure', 'Interrupt', 'SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact', 'PreModelSwitch', 'PostModelSwitch', 'PermissionRequest', 'PermissionDenied', 'Setup', 'TeammateIdle', 'TaskCreated', 'TaskCompleted', 'Elicitation', 'ElicitationResult', 'ConfigChange', 'WorktreeCreate', 'WorktreeRemove', 'InstructionsLoaded', 'CwdChanged', 'FileChanged', 'DirectoryAdded', 'MessageDisplay', 'PreSkillShellCommand'];
 
 /**
  * Hook callback function for responding to events during execution.
@@ -1064,11 +1074,12 @@ export declare interface HookCallbackMatcher {
 
 
 
+
 }
 
-export declare type HookEvent = 'PreToolUse' | 'PostToolUse' | 'PostToolUseFailure' | 'PostToolBatch' | 'Notification' | 'UserPromptSubmit' | 'UserPromptExpansion' | 'SessionStart' | 'SessionEnd' | 'Stop' | 'StopFailure' | 'SubagentStart' | 'SubagentStop' | 'PreCompact' | 'PostCompact' | 'PreModelSwitch' | 'PostModelSwitch' | 'PermissionRequest' | 'PermissionDenied' | 'Setup' | 'TeammateIdle' | 'TaskCreated' | 'TaskCompleted' | 'Elicitation' | 'ElicitationResult' | 'ConfigChange' | 'WorktreeCreate' | 'WorktreeRemove' | 'InstructionsLoaded' | 'CwdChanged' | 'FileChanged' | 'DirectoryAdded' | 'MessageDisplay' | 'PreSkillShellCommand';
+export declare type HookEvent = 'PreToolUse' | 'PostToolUse' | 'PostToolUseFailure' | 'PostToolBatch' | 'Notification' | 'UserPromptSubmit' | 'UserPromptExpansion' | 'SessionStart' | 'SessionEnd' | 'Stop' | 'StopFailure' | 'Interrupt' | 'SubagentStart' | 'SubagentStop' | 'PreCompact' | 'PostCompact' | 'PreModelSwitch' | 'PostModelSwitch' | 'PermissionRequest' | 'PermissionDenied' | 'Setup' | 'TeammateIdle' | 'TaskCreated' | 'TaskCompleted' | 'Elicitation' | 'ElicitationResult' | 'ConfigChange' | 'WorktreeCreate' | 'WorktreeRemove' | 'InstructionsLoaded' | 'CwdChanged' | 'FileChanged' | 'DirectoryAdded' | 'MessageDisplay' | 'PreSkillShellCommand';
 
-export declare type HookInput = PreToolUseHookInput | PostToolUseHookInput | PostToolUseFailureHookInput | PostToolBatchHookInput | PermissionDeniedHookInput | NotificationHookInput | UserPromptSubmitHookInput | UserPromptExpansionHookInput | SessionStartHookInput | SessionEndHookInput | StopHookInput | StopFailureHookInput | SubagentStartHookInput | SubagentStopHookInput | PreCompactHookInput | PostCompactHookInput | PreModelSwitchHookInput | PostModelSwitchHookInput | PermissionRequestHookInput | SetupHookInput | TeammateIdleHookInput | TaskCreatedHookInput | TaskCompletedHookInput | ElicitationHookInput | ElicitationResultHookInput | ConfigChangeHookInput | InstructionsLoadedHookInput | WorktreeCreateHookInput | WorktreeRemoveHookInput | CwdChangedHookInput | FileChangedHookInput | DirectoryAddedHookInput | MessageDisplayHookInput | PreSkillShellCommandHookInput;
+export declare type HookInput = PreToolUseHookInput | PostToolUseHookInput | PostToolUseFailureHookInput | PostToolBatchHookInput | PermissionDeniedHookInput | NotificationHookInput | UserPromptSubmitHookInput | UserPromptExpansionHookInput | SessionStartHookInput | SessionEndHookInput | StopHookInput | StopFailureHookInput | InterruptHookInput | SubagentStartHookInput | SubagentStopHookInput | PreCompactHookInput | PostCompactHookInput | PreModelSwitchHookInput | PostModelSwitchHookInput | PermissionRequestHookInput | SetupHookInput | TeammateIdleHookInput | TaskCreatedHookInput | TaskCompletedHookInput | ElicitationHookInput | ElicitationResultHookInput | ConfigChangeHookInput | InstructionsLoadedHookInput | WorktreeCreateHookInput | WorktreeRemoveHookInput | CwdChangedHookInput | FileChangedHookInput | DirectoryAddedHookInput | MessageDisplayHookInput | PreSkillShellCommandHookInput;
 
 export declare type HookJSONOutput = AsyncHookJSONOutput | SyncHookJSONOutput;
 
@@ -1161,6 +1172,25 @@ export declare type InstructionsLoadedHookInput = BaseHookInput & {
     parent_file_path?: string;
 };
 
+/**
+ * Hook input for the Interrupt event. Fires once when an interrupt ends the main conversation's turn, except where the work goes on by itself or Claude Code is exiting. Its output is ignored.
+ */
+export declare type InterruptHookInput = BaseHookInput & {
+    hook_event_name: 'Interrupt';
+    /**
+     * Who stopped the turn. "session": another session's Claude. "system": a PermissionRequest hook, a plugin, a permission check, or an app or service that says it acted by itself. "user": a person, and any client request or denial that does not say who sent it, such as an SDK program's interrupt().
+     */
+    source: 'user' | 'session' | 'system';
+    /**
+     * What ended the turn: a Stop (Esc, Ctrl+C, an interrupt request), a denied permission, a return to an earlier message or to edit the prompt, or anything else.
+     */
+    reason: 'stop' | 'permission_denied' | 'rewind' | 'other';
+    /**
+     * How the stop arrived, where that is known: at this terminal, or as a request from an app, a phone, an SDK program or a service.
+     */
+    via?: 'terminal' | 'client';
+};
+
 export declare type JsonSchemaOutputFormat = {
     type: 'json_schema';
     schema: Record<string, unknown>;
@@ -1222,7 +1252,8 @@ export declare type ListSessionsOptions = {
     includeWorktrees?: boolean;
     /**
      * Include programmatic/headless sessions (SDK entrypoints `sdk-cli`,
-     * `sdk-ts`, `sdk-py`) and daemon/daemon-worker sessions. Defaults to
+     * `sdk-ts`, `sdk-py`), daemon/daemon-worker sessions and terminal sessions
+     * that another session's tool started. Defaults to
      * `true` for backward compatibility — SDK consumers enumerating their
      * own sessions see them. IDE session pickers pass `false` for parity
      * with terminal `/resume`.
@@ -1352,6 +1383,11 @@ export declare type McpServerProvenance = {
      * sdk | plugin | user | project | local | dynamic | managed | enterprise | claudeai | agent — an open set; treat unknown values as an unrecognized configured source, never as sdk.
      */
     source: string;
+    /**
+     * Only on tool hook inputs. Claude Desktop or the VS Code extension started this session and says that this server is its own. Some of these servers run commands or control the computer, so check `name` and `tool_name` too before you allow a call. Absence means unknown: cloud sessions, most nested ones, older versions and some of the app's own servers leave it out.
+     */
+    built_in?: true;
+
 };
 
 /**
@@ -1382,6 +1418,7 @@ export declare type McpServerStatus = {
      * Server configuration (includes URL for HTTP/SSE servers)
      */
     config?: McpServerStatusConfig;
+
 
 
 
@@ -1538,6 +1575,7 @@ export declare type ModelInfo = {
      * Description of the model's capabilities
      */
     description: string;
+
     /**
      * Whether this model supports effort levels
      */
@@ -1577,7 +1615,7 @@ export declare type ModelUsage = {
      */
     cacheCreationEphemeral5mInputTokens?: number;
     /**
-     * Cache writes with a 1-hour lifetime, already counted inside cacheCreationInputTokens. costUSD prices them at the 1-hour rate when the model's price table has one. The built-in list prices do. A managed-settings modelPricing row does not: its one cache-write rate applies to both lifetimes. costUSD never uses the 1-hour rate for a response that a fallback model served after a refusal. Absent or an undercount in the same cases as cacheCreationEphemeral5mInputTokens.
+     * Cache writes with a 1-hour lifetime, already counted inside cacheCreationInputTokens. costUSD prices them at the 1-hour rate when the model's price table has one. The built-in list prices do. In a managed-settings modelPricing row it is cacheWrite1h, or cacheWrite where that is not set. costUSD never uses the 1-hour rate for a response that a fallback model served after a refusal. Absent or an undercount in the same cases as cacheCreationEphemeral5mInputTokens.
      */
     cacheCreationEphemeral1hInputTokens?: number;
     webSearchRequests: number;
@@ -2089,8 +2127,7 @@ export declare type Options = {
      * MCP (Model Context Protocol) server configurations.
      * Keys are server names, values are server configurations.
      *
-     * Servers that Claude Code runs or connects to (stdio, SSE, HTTP) reach it on its command
-     * line unless `mcpServersDelivery` is `'initialize'`; see that option's deprecation notice.
+     * See `mcpServersDelivery` for how the servers that Claude Code runs or connects to reach it.
      *
      * @example
      * ```typescript
@@ -2106,29 +2143,22 @@ export declare type Options = {
     /**
      * How the `mcpServers` that Claude Code runs or connects to (stdio, SSE, HTTP) reach it.
      * In-process servers (`createSdkMcpServer`) are not affected.
-     * - `'argv'` (default) - Sent in one `--mcp-config` flag: works with any Claude Code version,
-     *   but puts server `env` and `headers` on the command line, which other users of the
-     *   machine can read.
-     * - `'initialize'` - Sent over stdin in the initialize request, so `env` and `headers` stay
-     *   off the command line. The prompt waits for Claude Code's answer, and an error answer ends
-     *   the session. Requires the Claude Code bundled with this SDK or newer: an older one started
-     *   through `pathToClaudeCodeExecutable` or `spawnClaudeCodeProcess` exits at startup with an
-     *   unknown-option error (before 2.1.261), or has its session ended by this SDK with an error
-     *   naming this option. `initializationResult().mcp_servers_applied` is true when Claude Code
-     *   took the servers at launch, which does not mean each connected.
+     * - `'initialize'` (default) - Sent over stdin, so server `env` and `headers` stay off the
+     *   command line, where other users of the machine could read them. The first prompt waits for
+     *   Claude Code's answer, and the session ends if Claude Code fails to start or is too old to read
+     *   them. Requires Claude Code 2.1.326 or newer; the bundled one qualifies. An older one started
+     *   through `pathToClaudeCodeExecutable` or `spawnClaudeCodeProcess` fails at startup.
+     *   `initializationResult().mcp_servers_applied` is true when Claude Code took the servers at
+     *   launch, which does not mean each connected; on false the session may run without them, and a
+     *   process warning is emitted. Claude Code does not pass them on to Claude Code processes it
+     *   starts, such as a background session.
+     * - `'argv'` - Sent in one `--mcp-config` flag: works with any Claude Code version, but puts
+     *   server `env` and `headers` on the command line.
      *
      * A launch given `--sdk-url` (through `extraArgs` or `executableArgs`) always uses
      * `--mcp-config`, because that session cannot read the request at launch.
      *
-     * Deprecation notice: sending these servers on the command line is deprecated, and a future
-     * release changes the default to `'initialize'`. An app that starts its own Claude Code through
-     * `pathToClaudeCodeExecutable` or `spawnClaudeCodeProcess` should update it to at least the
-     * bundled version and set `'initialize'`, or set `'argv'` to stay on the command line; while it
-     * leaves this option unset, this SDK emits a `DeprecationWarning` once per process (code
-     * `CLAUDE_SDK_MCP_SERVERS_ARGV_DEPRECATED`). Apps that use the bundled Claude Code need not
-     * update it, get no warning, and can set `'initialize'` now.
-     *
-     * @default 'argv'
+     * @default 'initialize'
      */
     mcpServersDelivery?: 'argv' | 'initialize';
     /**
@@ -2456,6 +2486,7 @@ export declare type Options = {
 
 
 
+
     /**
      * Control which filesystem settings to load.
      * - `'user'` - Global user settings (`~/.claude/settings.json`)
@@ -2677,9 +2708,9 @@ export declare type OutputFormatType = 'json_schema';
 export declare type PermissionBehavior = 'allow' | 'deny' | 'ask';
 
 /**
- * Classification of this permission decision for telemetry. SDK hosts that prompt users (desktop apps, IDEs) should set this to reflect what actually happened: user_temporary for allow-once, user_permanent for always-allow (both the click and later cache hits), user_reject for deny. If unset, the CLI infers conservatively (temporary for allow, reject for deny). The vocabulary matches tool_decision OTel events (monitoring-usage docs).
+ * Who decided this permission answer, for telemetry and for the call's stored record. SDK hosts that prompt users (desktop apps, IDEs) should set this to reflect what actually happened: user_temporary for allow-once, user_permanent for always-allow (both the click and later cache hits), user_reject for deny, config for an allow or a deny that the host decided by itself (a mode, a policy, a rule that no person's answer made) with nobody asked; the call's stored record then says that no person answered it, so an allow no longer counts as a sign that a person is present (interrupted sub-agents may then resume unasked); a deny still counts as such a sign. Only the program that launched this process can say config, over its own pipe or by the permission prompt tool that it named: on an answer that came over the session service (Remote Control, a cloud session, a chat) it is ignored. If unset, the CLI infers conservatively (temporary for allow, reject for deny). The vocabulary matches tool_decision OTel events (monitoring-usage docs).
  */
-export declare type PermissionDecisionClassification = 'user_temporary' | 'user_permanent' | 'user_reject';
+export declare type PermissionDecisionClassification = 'user_temporary' | 'user_permanent' | 'user_reject' | 'config';
 
 export declare type PermissionDeniedHookInput = BaseHookInput & {
     hook_event_name: 'PermissionDenied';
@@ -3010,6 +3041,7 @@ export declare type PreToolUseHookSpecificOutput = {
     permissionDecisionReason?: string;
     updatedInput?: Record<string, unknown>;
     additionalContext?: string;
+
 
 };
 
@@ -3557,6 +3589,8 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
 
 
 
+
+
     /**
      * Reconnect an MCP server by name.
      * Throws on failure.
@@ -3974,6 +4008,7 @@ export declare type SDKActiveGoalMessage = {
     } | null;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -3994,8 +4029,10 @@ export declare type SDKAPIRetryMessage = {
         waited_ms: number;
         retry_wait_ms: number;
     };
+
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -4012,6 +4049,7 @@ export declare type SDKAssistantMessage = {
     uuid: UUID;
 
     session_id: string;
+
     request_id?: string;
 
     /**
@@ -4050,6 +4088,8 @@ export declare type SDKAssistantMessage = {
      * Description of the subagent task that produced this message.
      */
     task_description?: string;
+
+
 
 
 
@@ -4098,12 +4138,14 @@ export declare type SDKAuthStatusMessage = {
     isAuthenticating: boolean;
     output: string[];
     error?: string;
+
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
- * The full set of live background tasks, emitted whenever membership changes (start, completion, kill, a foreground agent being backgrounded) or an entry's `ambient` flag or `parent_task_id` changes. A level signal, unlike the task_started/task_notification edge bookends: consumers that only need 'is background work running' should replace their set with each payload rather than pairing edges, so a missed bookend cannot wedge a stale running indicator. Ordering relative to the bookends for the same transition is unspecified (in practice a task that starts in the background joins the level before its task_started, and a finishing task leaves it after its task_updated and task_notification), so do not correlate it with the edge stream. The level is per-process: nothing is emitted at startup, so consumers must reset to the empty set whenever the session's CLI process (re)starts and let the next membership change repopulate it. A host that re-initializes an already-running process (a repeated `initialize` control request, e.g. after reconnecting) is sent a snapshot of the current set right behind the success response to that request, even when it is empty, so it need not wait for a change; CLIs that predate this send nothing there.
+ * The full set of live background tasks, emitted whenever membership changes (start, completion, kill, a foreground agent being backgrounded) or an entry's `ambient` flag or `parent_task_id` changes. A level signal, unlike the task_started/task_notification edge bookends: consumers that only need 'is background work running' should replace their set with each payload rather than pairing edges, so a missed bookend cannot wedge a stale running indicator. A task that ends or pauses leaves the level only after its own task_updated and, at an end, task_notification; a task can also leave with neither, as when its process ends, and order against task_started is unspecified. The level is per-process: nothing is emitted at startup, so consumers must reset to the empty set whenever the session's CLI process (re)starts and let the next membership change repopulate it. A host that re-initializes an already-running process (a repeated `initialize` control request, e.g. after reconnecting) is sent a snapshot of the current set right behind the success response to that request, even when it is empty, so it need not wait for a change; CLIs that predate this send nothing there.
  */
 export declare type SDKBackgroundTasksChangedMessage = {
     type: 'system';
@@ -4123,6 +4165,7 @@ export declare type SDKBackgroundTasksChangedMessage = {
          */
         subagent_type?: string;
         description: string;
+
         /**
          * task_id of the subagent (local_agent) task whose agent launched this subagent, shell, monitor or workflow task. Absent when the launcher is the main thread, has no task_id of its own (a teammate, an agent inside a workflow), or is no longer tracked. A resumed subagent keeps its original parent. The parent may be a foreground or already-ended task, so treat an unknown id as no parent.
          */
@@ -4137,6 +4180,7 @@ export declare type SDKBackgroundTasksChangedMessage = {
     }[];
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SdkBeta = 'context-1m-2025-08-07';
@@ -4150,6 +4194,7 @@ export declare type SDKCommandsChangedMessage = {
     commands: SlashCommand[];
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKCompactBoundaryMessage = {
@@ -4186,6 +4231,7 @@ export declare type SDKCompactBoundaryMessage = {
 
     uuid: UUID;
     session_id: string;
+
 
 };
 
@@ -4308,6 +4354,7 @@ declare type SDKControlCancelRequest = {
     request_id: string;
 
 
+
 };
 
 /**
@@ -4407,6 +4454,7 @@ export declare type SDKControlGetContextUsageResponse = {
         tokens: number;
         isLoaded?: boolean;
     }[];
+
     /**
      * The 'mcp_instructions' row by server. Only the row's total is counted: each server's share of it is estimated from the length of its text. Present only where the CLI answers on its own stdio and no server stores or forwards the reply.
      */
@@ -4496,6 +4544,9 @@ export declare type SDKControlGetContextUsageResponse = {
         cache_creation_input_tokens: number;
         cache_read_input_tokens: number;
     } | null;
+
+
+
 
 
 };
@@ -4643,7 +4694,6 @@ declare type SDKControlGetHooksListingResponse = {
          */
         exitHint: string;
     };
-
     /**
      * Settings files skipped by the merge — their hooks are neither listed nor running.
      */
@@ -4665,7 +4715,7 @@ declare type SDKControlGetSettingsRequest = {
 };
 
 /**
- * Reads the end of one background shell or Monitor task's output: at most the last 8 KiB the command wrote, the same tail the terminal's /tasks detail view reads. Read-only and no model turn; a host polls it while the task runs, and can read it once more after the task ends. The output is whatever the command printed, escape sequences included: render it as plain text. Refused for a task_id that is neither a shell or Monitor task of this session nor shaped like one (an ended task's id whose file is gone reads as empty), and on a lane that redacts what it persists (a Remote Control bridge worker, a tenant worker).
+ * Reads the end of one background shell or Monitor task's output: at most the last 8 KiB the command wrote, the same tail the terminal's /tasks detail view reads. Read-only and no model turn; a host polls it while the task runs, and can read it once more after the task ends. The output is whatever the command printed, escape sequences included: render it as plain text. Refused for a task_id that is neither a shell or Monitor task of this session nor shaped like one (an ended task's id whose file is gone reads as empty), and on a lane that redacts what it persists (a Remote Control bridge worker; a tenant worker, unless it has been switched on for a Claude Code session on a tool container).
  */
 declare type SDKControlGetTaskOutputRequest = {
     subtype: 'get_task_output';
@@ -4748,6 +4798,10 @@ export declare type SDKControlGetUsageResponse = {
              */
             utilization: number | null;
             /**
+             * The same percentage to one decimal, for display. Absent or null when not known. To tell whether the limit is reached, use utilization: a blocked account can read just under 100 here.
+             */
+            utilization_precise?: number | null;
+            /**
              * ISO 8601 timestamp when the window resets.
              */
             resets_at: string | null;
@@ -4757,6 +4811,10 @@ export declare type SDKControlGetUsageResponse = {
              * Percentage of the window used, 0-100.
              */
             utilization: number | null;
+            /**
+             * The same percentage to one decimal, for display. Absent or null when not known. To tell whether the limit is reached, use utilization: a blocked account can read just under 100 here.
+             */
+            utilization_precise?: number | null;
             /**
              * ISO 8601 timestamp when the window resets.
              */
@@ -4768,6 +4826,10 @@ export declare type SDKControlGetUsageResponse = {
              */
             utilization: number | null;
             /**
+             * The same percentage to one decimal, for display. Absent or null when not known. To tell whether the limit is reached, use utilization: a blocked account can read just under 100 here.
+             */
+            utilization_precise?: number | null;
+            /**
              * ISO 8601 timestamp when the window resets.
              */
             resets_at: string | null;
@@ -4778,6 +4840,10 @@ export declare type SDKControlGetUsageResponse = {
              */
             utilization: number | null;
             /**
+             * The same percentage to one decimal, for display. Absent or null when not known. To tell whether the limit is reached, use utilization: a blocked account can read just under 100 here.
+             */
+            utilization_precise?: number | null;
+            /**
              * ISO 8601 timestamp when the window resets.
              */
             resets_at: string | null;
@@ -4787,6 +4853,10 @@ export declare type SDKControlGetUsageResponse = {
              * Percentage of the window used, 0-100.
              */
             utilization: number | null;
+            /**
+             * The same percentage to one decimal, for display. Absent or null when not known. To tell whether the limit is reached, use utilization: a blocked account can read just under 100 here.
+             */
+            utilization_precise?: number | null;
             /**
              * ISO 8601 timestamp when the window resets.
              */
@@ -4801,6 +4871,7 @@ export declare type SDKControlGetUsageResponse = {
              */
             display_name: string;
             utilization: number | null;
+            utilization_precise?: number | null;
             resets_at: string | null;
         }[];
         extra_usage?: {
@@ -4903,6 +4974,8 @@ export declare type SDKControlGetUsageResponse = {
                  */
                 pct: number;
             }[];
+
+
         };
         /**
          * Last 7 days.
@@ -4992,7 +5065,10 @@ export declare type SDKControlGetUsageResponse = {
                  */
                 pct: number;
             }[];
+
+
         };
+
     } | null;
 };
 
@@ -5034,9 +5110,10 @@ declare type SDKControlInitializeRequest = {
          * The server's verbatim JSON-RPC `tools/list` result object. Omit when the initialize result does not advertise the tools capability, when the listing is paginated (nextCursor present), or when it could not be captured — the CLI then lists over the control channel as before.
          */
         toolsListResult?: Record<string, unknown>;
+
     }>;
     /**
-     * The host's statement that it composed this request's sdkMcpServerManifests for this very send, from its servers' current state. Needed only by a host that reaches the CLI over a remote session transport, where an unmarked sdkMcpServerManifests is not used (a recorded registration could be handed to a later worker). The CLI also refuses a marked manifest whose session-stream frame is more than five minutes old, so capture the manifests when writing the request, not earlier. It declines them too when manifests are switched off in that CLI. Over a remote session it also declines them in three more cases: in any session other than an interactive Cowork chat started from claude.ai; until Anthropic has served that CLI its manifests switch on (so not before its feature flags load); and where the session service has not recently told the CLI that only the account owning the session can send events to it. sdk_mcp_manifests_parked in the response says what became of each entry. A value this CLI does not know counts as no marker. A host on the CLI's own stream-json stdio transport may omit this field; a host writing to the stdin of a remote-session worker cannot use manifests at all.
+     * The host's statement that it composed this request's sdkMcpServerManifests for this very send, from its servers' current state. Needed only by a host that reaches the CLI over a remote session transport, where an unmarked sdkMcpServerManifests is not used (a recorded registration could be handed to a later worker). The CLI also refuses a marked manifest whose session-stream frame is more than five minutes old, so capture the manifests when writing the request, not earlier. It declines them too when manifests are switched off in that CLI. Over a remote session it also declines them in three more cases: in any session other than an interactive Cowork chat started from claude.ai or an interactive Cowork task started from Claude in Chrome's side panel; until Anthropic has served that CLI its manifests switch on (so not before its feature flags load); and where the session service has not recently told the CLI that only the account owning the session can send events to it. sdk_mcp_manifests_parked in the response says what became of each entry. A value this CLI does not know counts as no marker. A host on the CLI's own stream-json stdio transport may omit this field; a host writing to the stdin of a remote-session worker cannot use manifests at all.
      */
     sdkMcpServerManifestsOrigin?: 'host_per_send';
     jsonSchema?: Record<string, unknown>;
@@ -5088,6 +5165,9 @@ declare type SDKControlInitializeRequest = {
 
 
 
+
+
+
     /**
      * Plugins to load for the session, in the same shape as the SDK `plugins` option: the stdin form of one --plugin-dir flag per entry (--plugin-dir-no-mcp when skipMcpDiscovery is set), so the launch command line does not grow with the plugin count. Loaded only by a CLI launched with --await-initialize, which reads this request during startup before any plugin work. Without that flag, on a repeated initialize, or over a remote session transport the field loads nothing; plugins_applied in the response reports whether the listed plugins are in fact loaded.
      */
@@ -5096,6 +5176,7 @@ declare type SDKControlInitializeRequest = {
      * MCP servers for Claude Code to run or connect to, keyed by server name: the serializable entries of the SDK `mcpServers` option (host-resident servers go in sdkMcpServers), as the stdin form of one --mcp-config item, which keeps server credentials (stdio `env`, http and sse `headers`) off the command line. Read only at launch under --await-initialize, and then handled as --mcp-config: an invalid entry is skipped and reported in system/init, not fatal; one difference is that a Claude Code process this one starts is not handed them. Without that flag, on a repeated initialize, or over a remote session transport it loads nothing; use mcp_set_servers in a running session. mcp_servers_applied in the response says whether these are the set read at launch.
      */
     mcpServers?: Record<string, coreTypes.McpServerConfigForProcessTransport>;
+
 
 
 
@@ -5124,6 +5205,7 @@ export declare type SDKControlInitializeResponse = {
 
 
 
+
     /**
      * Whether the `hooks` this initialize carried were registered: true on a session's first initialize, and on a repeated initialize from the process that owns the CLI's stdin (its set replaces the one registered earlier); false when a repeated initialize's hooks were ignored (a client joining a remote session another client configured). Absent when the request carried no hooks, and on CLIs that predate the field — those ignored `hooks` on every repeated initialize.
      */
@@ -5142,6 +5224,7 @@ export declare type SDKControlInitializeResponse = {
 
 
 
+
     /**
      * Whether the `mcpServers` in this initialize are the set the process read at launch under --await-initialize, so a re-sent initialize naming the same set also reads true; false otherwise. True says they were taken as an --mcp-config item, not that each one connected: a server missing from system/init mcp_servers was not loaded. The field loads nothing after launch. Absent when the request named none, and on CLIs that predate the field, which never read `mcpServers`: a host that sent servers must treat absence as not applied.
      */
@@ -5149,7 +5232,7 @@ export declare type SDKControlInitializeResponse = {
 
 
     /**
-     * What became of each entry of this initialize's sdkMcpServerManifests, keyed by sdk server name, for the entries whose name is in sdkMcpServers. 'parked': kept for the connect that follows this reply, which answers the server's MCP initialize and first tools/list from it (a later failure to replay shows up as live mcp_message frames, as when no entry was sent). 'already_connected': this CLI already had a live client for the server. 'protocol_version_mismatch': initializeResult.protocolVersion is not the version this CLI's client requests. 'malformed': the entry is not of the documented shape, reported whether or not manifests were honoured (every name in sdkMcpServers gets this when the field itself is not an object); or an honoured entry is past the limits this CLI sets on a live answer. 'not_honoured': the CLI did not use the entry: manifests are switched off in this CLI, this remote session is not an interactive Cowork chat started from claude.ai, the session service has not recently told this remote-session worker that only the account owning the session can send events to it, or the request reached such a worker other than over its session stream (nothing for the host to change in any of these cases); or this CLI had read as many tool lists as it allows in a minute (send it again later); or it came over the session stream without sdkMcpServerManifestsOrigin or on a frame too old to trust (the host's to fix). Absent when the request carried no sdkMcpServerManifests or named no sdkMcpServers, and on CLIs that predate the field.
+     * What became of each entry of this initialize's sdkMcpServerManifests, keyed by sdk server name, for the entries whose name is in sdkMcpServers. 'parked': kept for the connect that follows this reply, which answers the server's MCP initialize and first tools/list from it (a later failure to replay shows up as live mcp_message frames, as when no entry was sent). 'already_connected': this CLI already had a live client for the server. 'protocol_version_mismatch': initializeResult.protocolVersion is not the version this CLI's client requests. 'malformed': the entry is not of the documented shape, reported whether or not manifests were honoured (every name in sdkMcpServers gets this when the field itself is not an object); or an honoured entry is past the limits this CLI sets on a live answer. 'not_honoured': the CLI did not use the entry: manifests are switched off in this CLI, this remote session is not one that takes them (see sdkMcpServerManifestsOrigin), the session service has not recently told this remote-session worker that only the account owning the session can send events to it, or the request reached such a worker other than over its session stream (nothing for the host to change in any of these cases); or this CLI had read as many tool lists as it allows in a minute (send it again later); or it came over the session stream without sdkMcpServerManifestsOrigin or on a frame too old to trust (the host's to fix). Absent when the request carried no sdkMcpServerManifests or named no sdkMcpServers, and on CLIs that predate the field.
      */
     sdk_mcp_manifests_parked?: Record<string, 'parked' | 'already_connected' | 'protocol_version_mismatch' | 'malformed' | 'not_honoured'>;
 
@@ -5194,6 +5277,7 @@ declare type SDKControlInterruptRequest = {
 
 
 
+
 };
 
 /**
@@ -5204,6 +5288,7 @@ export declare type SDKControlInterruptResponse = {
      * Uuids of async user messages that survive this interrupt: commands still in the queue, plus any batch already dequeued for the imminent turn but not yet reachable by the abort, plus any user message this process has read but not yet queued, from its own input stream (held, for instance, while a model change is still being checked or behind start-up work; a message a Remote Control client sent that is still being ingested is not listed). An interrupt — plain or cancel_queued:true — that lands during the FIRST-command prewait window (before the first turn of the session has armed a controller) is additionally LATCHED, scoped to the user-intent work pending at that instant — the batch already dequeued and parked for the imminent turn, plus the user-intent main-thread commands then in the queue or held ahead of it (the work this list enumerates): the first turn to arm that carries any of that doomed work starts already aborted, exactly once, so the listed prewait batch is delivered into an immediately-aborted turn, its frames and result flowing through the normal abort path, instead of running to completion. A turn carrying none of it arms live and leaves the latch waiting: a system delivery turn (for example a replayed host event), or a prompt enqueued after the interrupt — post-interrupt work is never coalesced with the doomed work and never dies to the latch, so the Stop kills exactly what this receipt listed. A worker of a cloud session may treat a plain interrupt from a person differently. If it reads the interrupt before its first turn, while it holds a prompt from the worker before it, the interrupt stops the turn of that prompt, and listed messages that no turn has started then run. The latch is released when the doomed work is retired without arming: if a parked prewait batch is entirely cancelled, the latch is released even when other queued commands remain (those arm and run normally); with nothing parked, it is released once none of the doomed commands remains queued or held — work enqueued after the interrupt neither holds it up nor is aborted by it. Survivors that ride any later turn run normally. These WILL run (subject to that latch) unless cancelled first (or unless the request set cancel_queued:true, in which case every uuid-stamped survivor this process holds (less a context note of the server that stays, see cancel_queued) is removed, emitted a terminal `cancelled` synchronously, and listed under `cancelled` instead — leaving here only what a client driving a hosted session can no longer recall: a send already in flight to that session, or the first prompt the session was created with; a send that client still holds on its own machine behind a send gate (it waits there until that session is ready to take it) has not gone out, so it is withdrawn and listed under `cancelled` like a queued one, and cancel_async_message can withdraw it too, while a plain interrupt leaves it held and lists it here). Cancellation granularity: uuids still in the queue are individually cancellable via cancel_async_message (the re-run of an interrupted turn that also answers for other client messages only if this interrupt was for it; see the response to that request); a listed uuid whose message the process running the session (never a client driving a hosted session) still keeps out of its queue, behind a model change or start-up work, is not yet cancellable that way: cancel_async_message answers cancelled:false for it and plants a cancel-pending mark, which the drain honours once the message is queued and the mid-turn fold of a running turn does not; once a batch is dequeued and coalesced into one turn, cancelling a NON-representative member uuid is a no-op (its content still runs), while cancelling the batch-representative uuid drops the WHOLE coalesced batch — in both cases the cancel response reports cancelled:false because the message was no longer in the queue. Coverage caveats: only uuid-STAMPED messages appear (a message enqueued without a uuid still runs but is never listed, so [] does not mean "nothing will run"); only main-thread messages are listed (subagent-addressed messages are out of scope); and the list may include internally-enqueued uuids the client never sent (cron triggers, auto-resume continuations) — ignore unknown uuids rather than treating them as an error. Ordering: on a clean interrupt this receipt is written before the interrupted turn result; a turn that crashes during interrupt handling emits its error result on a direct-write path that may precede the receipt. Snapshot is taken synchronously with abort processing — probing the queue after the interrupted result instead always loses the race against the drain loop, which starts the next queued turn immediately.
      */
     still_queued: string[];
+
 
 
 
@@ -5268,7 +5353,7 @@ declare type SDKControlMcpCallRequest = {
      */
     result_not_for_model?: boolean;
     /**
-     * The call is someone else's (a page a host renders), so it is decided as the model's own call to this tool is, except that a slash command's allowed-tools and connector card answers never allow it, even during a turn: permission rules under every spelling, the permission mode, requiresUserInteraction, managed settings, and PreToolUse and PostToolUse hooks, which see the arguments and the result. An agent hook gets no tools. A PreToolUse hook that times out refuses the call, and so do most failures of one. An ask reaches the host as a can_use_tool control request; where no host can answer, and in dontAsk or plan mode, it is refused. A refused call never reaches the server: on a plain call the error subtype, on a staged call staging error_code=tool_error, each with text starting 'The tool did not run: '. The other refusals of mcp_call come first and keep their own words. A PostToolUse hook's rewrite replaces content and drops structuredContent and _meta. The result stays out of the model's context. Only a CLI that says mcp_call_check_permissions_v1 honours this member: an older one ignores it and runs the tool with no check. Honoured only on the pipes of the host that spawned the process; elsewhere the call is refused. A value that is not a boolean is refused.
+     * The call is someone else's (a page a host renders), so it is decided as the model's own call to this tool is, except that a slash command's allowed-tools never allow it, even during a turn: permission rules under every spelling, the permission mode, requiresUserInteraction, managed settings, and PreToolUse and PostToolUse hooks, which see the arguments and the result. An agent hook gets no tools. A PreToolUse hook that times out refuses the call, and so do most failures of one; a PostToolUse hook that blocks or times out holds the result back, and so do most failures of one, with text starting 'The tool ran, and its result was held back: '. An ask reaches the host as a can_use_tool control request; where no host can answer, and in dontAsk or plan mode, it is refused. A refused call never reaches the server: on a plain call the error subtype, on a staged call staging error_code=tool_error, each with text starting 'The tool did not run: '. The other refusals of mcp_call come first and keep their own words. A PostToolUse hook's rewrite replaces content and drops structuredContent and _meta. The result stays out of the model's context. Only a CLI that says mcp_call_check_permissions_v1 honours this member: an older one ignores it and runs the tool with no check. Honoured only on the pipes of the host that spawned the process; elsewhere the call is refused. A value that is not a boolean is refused.
      */
     check_permissions?: boolean;
     /**
@@ -5364,6 +5449,7 @@ declare type SDKControlMcpSetServersRequest = {
 
 
 
+
 };
 
 /**
@@ -5375,6 +5461,14 @@ declare type SDKControlMcpStatusRequest = {
      * When true and the CLI writes to the session through CCR (a cloud session's worker, or a Remote Control worker), the success reply is published only to the clients attached at that moment, as a control_response marked live_only: true on the session's unsequenced event stream, and is not stored with the session's events; a cloud session's worker that does not advertise `mcp_status_no_config_v1` embeds each server's configuration (URLs, headers, OAuth settings) in its rows. Set it only if your client reads control_response frames from that stream; a reply sent while its stream is down is lost and the request must be sent again; a reply too large to send in full leaves out each server's `tools`, `serverInfo` and `capabilities` and sends only how many tools it has, and one still over the live size limit comes back as a live error instead. Error replies other than that size-limit error, and every reply from hosts that do not send live replies (stdio hosts, and CLIs older than this field), are ordinary stored replies, so a client that sets it must accept either.
      */
     liveReply?: boolean;
+};
+
+/**
+ * Response containing the current status of all MCP server connections.
+ */
+declare type SDKControlMcpStatusResponse = {
+    mcpServers: coreTypes.McpServerStatus[];
+
 };
 
 /**
@@ -5411,14 +5505,26 @@ declare type SDKControlPermissionRequest = {
 
 
 
+
+
+
+
+
     /**
      * Set when a safetyCheck is present anywhere in the decision reason (including nested inside subcommandResults for compound bash). false = at least one safety check requires manual approval (e.g. Windows path bypass, dangerous rm); true = all safety checks MAY be classifier-approved (e.g. sensitive-file paths). Absent when no safetyCheck is involved.
      */
     classifier_approvable?: boolean;
+
+
+
+
+
+
     /**
      * True when the dialog must not offer the persistent "don't ask again" row for this ask: accepting it would write a whole-tool allow rule broader than the ask's own verb (PermissionAskDecision.suppressAlwaysAllowRule), or the ask comes from a run a plugin started, where Claude Code saves no rule from the answer, not even for the session. Hosts rendering approve options should omit any persistent-rule affordance when set.
      */
     suppress_always_allow_rule?: boolean;
+
 
     /**
      * True when the ask must not be approvable by a single stray keystroke (PermissionAskDecision.defaultToNo): a terminal-style prompt opens on its decline option and takes no digit shortcut. Hosts rendering approve options should not pre-select approve when set.
@@ -5439,7 +5545,7 @@ declare type SDKControlPermissionRequest = {
 
     description?: string;
     /**
-     * True when one-tap Approve/Deny must not be offered: the tool's approval card IS the user-interaction surface (Tool.requiresUserInteraction(): the user responds on the card itself), OR the pending ask is localDisplayOnly (its consent disclosure cannot ride this wire and only the local dialog renders it), OR the auto-mode classifier blocked the call and it was handed to a person (decision_reason_type 'classifier' on a person-only ask), which no stored grant or automatic approval may answer, OR a grant keyed on the tool name must not answer it: the MCP server's name spells a claude.ai connector's key and the server came from neither claude.ai nor whoever launched the session, or, while Claude Code enforces grants, two tools of the server get that name, OR the SDK host worded the ask (title and description are its consent copy, which a push cannot carry whole), OR the ask stands in for the classifier's verdict on a call to Claude Desktop's Cowork shell, which no stored grant or automatic approval may answer. In each of those cases the user has to open the session to answer. Also true on the prompt raised at auto mode's limit of blocks in a row when the launch environment sets CLAUDE_CODE_HOST_ALLOW_RESETS_DENIAL_STREAK and nothing else takes the request_id off the pending_action: its Allow starts that count over, so no stored grant or automatic approval may answer it. The worker's own pending_action keeps its request_id; a Remote Control bridge's push for it still opens the session.
+     * True when one-tap Approve/Deny must not be offered: the tool's approval card IS the user-interaction surface (Tool.requiresUserInteraction(): the user responds on the card itself), OR the pending ask is localDisplayOnly (its consent disclosure cannot ride this wire and only the local dialog renders it), OR the auto-mode classifier blocked the call and it was handed to a person (decision_reason_type 'classifier' on a person-only ask), which no stored grant or automatic approval may answer, OR a grant keyed on the tool name must not answer it: the MCP server's name spells a claude.ai connector's key and the server came from neither claude.ai nor whoever launched the session, or, while Claude Code enforces grants, two tools of the server get that name, OR the SDK host worded the ask (title and description are its consent copy, which a push cannot carry whole), OR the ask stands in for the classifier's verdict on a call to Claude Desktop's Cowork shell, which no stored grant or automatic approval may answer. In each of those cases the user has to open the session to answer. Also true on the prompt raised at auto mode's limit of blocks in a row when the launch environment sets CLAUDE_CODE_HOST_ALLOW_RESETS_DENIAL_STREAK and nothing else takes the request_id off the pending_action: its Allow starts that count over, so no stored grant or automatic approval may answer it. The worker's own pending_action keeps its request_id; a Remote Control bridge's push for it still opens the session. Also true on a subagent's request that an earlier worker sent and a later one lists in pending_permission_requests: that copy lacks the reason, the matched rule and the server, so no stored grant or automatic approval may answer it. It leaves the pending_action as it was.
      */
     requires_user_interaction?: boolean;
 
@@ -5463,6 +5569,7 @@ export declare type SDKControlPermissionRulesState = {
      * True when enterprise managed settings pin allowManagedPermissionRulesOnly: the session applies policy rules only, and rules from other settings files appear with notInEffect set.
      */
     managedOnly: boolean;
+
 
     /**
      * Settings parse and validation errors, as get_settings reports them. When non-empty, the listed files were skipped — their rules are not in the session and not listed above.
@@ -5637,6 +5744,8 @@ export declare type SDKControlRequest = {
     request: SDKControlRequestInner;
 
 
+
+
 };
 
 declare type SDKControlRequestInner = SDKControlInterruptRequest | SDKControlPermissionRequest | SDKControlInitializeRequest | SDKControlSetPermissionModeRequest | SDKControlSetModelRequest | SDKControlSetMaxThinkingTokensRequest | SDKControlRenameSessionRequest | SDKControlSetColorRequest | SDKControlMcpStatusRequest | SDKControlGetContextUsageRequest | SDKControlGetSessionCostRequest | SDKControlListModelsRequest | SDKControlGetUsageRequest | SDKControlGetBinaryVersionRequest | SDKControlMcpCallRequest | SDKControlFileSuggestionsRequest | SDKHookCallbackRequest | SDKControlMcpMessageRequest | SDKControlRewindFilesRequest | SDKControlCancelAsyncMessageRequest | SDKControlReadFileRequest | SDKControlSeedReadStateRequest | SDKControlMcpSetServersRequest | SDKControlRegisterRepoRootRequest | SDKControlReloadPluginsRequest | SDKControlReloadSkillsRequest | SDKControlReloadOutputStylesRequest | SDKControlMcpReconnectRequest | SDKControlMcpToggleRequest | SDKControlSetHasSubscribersRequest | SDKControlStopTaskRequest | SDKControlBackgroundTasksRequest | SDKControlGetTaskOutputRequest | SDKControlApplyFlagSettingsRequest | SDKControlGetSettingsRequest | SDKControlGetHooksListingRequest | SDKControlUpdateSettingsRequest | SDKControlElicitationRequest | SDKControlRequestUserDialogRequest | SDKControlListPermissionRulesRequest | SDKControlMcpReadResourceRequest;
@@ -5658,6 +5767,7 @@ export declare type SDKControlRequestProgressMessage = {
     error_status?: number | null;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -5798,6 +5908,7 @@ export declare type SDKConversationResetMessage = {
     new_conversation_id: UUID;
     uuid: UUID;
     session_id: string;
+
     /**
      * What discarded the conversation: 'clear' is the /clear command (or its /reset and /new aliases), 'plan_mode_exit' is leaving plan mode with the clear-context option, 'fresh_session' is a flow that starts a fresh session to implement an approved plan, 'onboarding' is an onboarding flow re-run inside an existing session. Informational: a consumer should reset on every conversation_reset frame whatever this says, and treat an absent (older emitter) or unrecognized value as an unspecified reset.
      */
@@ -5829,6 +5940,7 @@ export declare type SDKElicitationCompleteMessage = {
     elicitation_id: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKFilesPersistedEvent = {
@@ -5845,6 +5957,7 @@ export declare type SDKFilesPersistedEvent = {
     processed_at: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -5861,6 +5974,7 @@ declare type SDKHookCallbackMatcher = {
      * What a failure of these callbacks does: the client answered the hook_callback request with an error, or with an answer that fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the failure counts as a block, as it does for a command hook, so the action the event guards (a tool call, a permission request, a prompt) is blocked. Ignored on Stop, SubagentStop, TaskCompleted and TeammateIdle.
      */
     onFailure?: 'continue' | 'block';
+
 
 
 
@@ -5890,6 +6004,7 @@ export declare type SDKHookProgressMessage = {
 
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKHookResponseMessage = {
@@ -5905,6 +6020,7 @@ export declare type SDKHookResponseMessage = {
     outcome: 'success' | 'error' | 'cancelled';
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKHookStartedMessage = {
@@ -5918,6 +6034,7 @@ export declare type SDKHookStartedMessage = {
 
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -5949,8 +6066,10 @@ export declare type SDKInformationalMessage = {
 
 
 
+
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -5969,6 +6088,7 @@ export declare type SDKLocalCommandOutputMessage = {
     content: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKMcpResourceLink = {
@@ -6018,6 +6138,7 @@ export declare type SDKMemoryRecallMessage = {
     }[];
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6083,6 +6204,9 @@ export declare type SDKMessageOrigin = {
      */
     runId?: string;
 
+
+
+
 } | {
     kind: 'coordinator';
 } | {
@@ -6111,6 +6235,7 @@ export declare type SDKMirrorErrorMessage = {
     };
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6150,6 +6275,7 @@ export declare type SDKModelRefusalFallbackMessage = {
     content: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6166,6 +6292,7 @@ export declare type SDKModelRefusalNoFallbackMessage = {
     content: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6179,8 +6306,10 @@ export declare type SDKNotificationMessage = {
     priority: 'low' | 'medium' | 'high' | 'immediate';
     color?: string;
     timeout_ms?: number;
+
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6219,6 +6348,10 @@ export declare type SDKPermissionDenial = {
     tool_name: string;
     tool_use_id: string;
     tool_input: Record<string, unknown>;
+    /**
+     * Set when auto mode refused the call without a safety check. It was not judged unsafe. 'no_check_in_session': the safety check does not run for this session. 'no_verdict': the check gave no verdict on this call, as in an outage. Absent once a retry has run or been judged. New values are additive.
+     */
+    auto_mode_unchecked?: 'no_check_in_session' | 'no_verdict';
 };
 
 /**
@@ -6248,6 +6381,7 @@ export declare type SDKPermissionDeniedMessage = {
     message: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6327,6 +6461,7 @@ export declare type SDKPluginInstallMessage = {
     error?: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6337,6 +6472,7 @@ export declare type SDKPromptSuggestionMessage = {
     suggestion: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6350,6 +6486,7 @@ export declare type SDKRateLimitEvent = {
     rate_limit_info: SDKRateLimitInfo;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6415,9 +6552,12 @@ export declare type SDKResultError = {
     errors: string[];
 
     /**
-     * Set on the zeroed error_during_execution result a stream-json run writes before exiting on a known startup failure; errors carries the failure message. Failures that otherwise end with stderr alone write that result only when the host sets CLAUDE_CODE_STARTUP_FAILURE_RESULTS, except org_config_required_unavailable, org_config_refused and config_file_invalid, which every stream-json run writes. Absent on every other result, on startup failures without a known cause, and from older producers.
+     * Set on the zeroed error_during_execution result a stream-json run writes before exiting on a known startup failure; errors carries the failure message. Failures that otherwise end with stderr alone write that result only when the host sets CLAUDE_CODE_STARTUP_FAILURE_RESULTS, except org_config_required_unavailable, org_config_refused, config_file_invalid and org_signin_ended, which every stream-json run writes. Absent on every other result, on startup failures without a known cause, and from older producers.
      */
     startup_failure_reason?: SDKStartupFailureReason;
+
+
+
 
     /**
      * Set when startup_failure_reason is config_file_invalid: the config file that did not parse and its backup, as separate fields. Read paths from here, never from the text of errors. Each path is in the form that the machine running Claude Code uses, which can differ from the host's. Absent on every other result and from older producers.
@@ -6462,6 +6602,7 @@ export declare type SDKResultError = {
 
 
 
+
     /**
      * Delivery sequence of this result within the run: how many results the run numbered before this one, starting at 0, in the order the process writes them. A result held back while background work finishes is numbered when it is finally written, not when its text was produced; a result whose write fails still consumes its number, so a gap in a stream-json sequence means a result was lost. Distinct from num_turns, which counts model round-trips within one turn. Numbered by the process that hosts the run (`claude -p`, stream-json): a local client relaying a cloud session passes the cloud session's numbering through and its own locally built error results carry none; the in-process engine surface does not number yet. Absent from older producers.
      */
@@ -6475,10 +6616,11 @@ export declare type SDKResultError = {
     origin?: SDKMessageOrigin;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
- * The outcome of a turn. The CLI emits exactly one result message per turn, after that turn's assistant, user and stream_event messages; treat it as the turn-complete signal (informational system messages such as task notifications, session state changes or prompt suggestions may still follow it). subtype "success" carries the final assistant text in result — or, with is_error true, the error text when the turn ended on an API error; the error subtypes say why the turn stopped early. In single-prompt (non-streaming-input) mode the process exits after the turn.
+ * The outcome of a turn. The CLI emits exactly one result message per turn, after that turn's assistant, user and stream_event messages; treat it as the turn-complete signal (informational system messages such as task notifications, session state changes or prompt suggestions may still follow it). subtype "success" carries the final assistant text in result — or, with is_error true, the error text when the turn ended on an API error, or the final assistant text when permission_denials lists actions with auto_mode_unchecked; the error subtypes say why the turn stopped early. In single-prompt (non-streaming-input) mode the process exits after the turn.
  */
 export declare type SDKResultMessage = SDKResultSuccess | SDKResultError;
 
@@ -6562,6 +6704,7 @@ export declare type SDKResultSuccess = {
 
 
     is_error: boolean;
+
     api_error_status?: number | null;
 
 
@@ -6597,6 +6740,7 @@ export declare type SDKResultSuccess = {
 
 
 
+
     /**
      * Delivery sequence of this result within the run: how many results the run numbered before this one, starting at 0, in the order the process writes them. A result held back while background work finishes is numbered when it is finally written, not when its text was produced; a result whose write fails still consumes its number, so a gap in a stream-json sequence means a result was lost. Distinct from num_turns, which counts model round-trips within one turn. Numbered by the process that hosts the run (`claude -p`, stream-json): a local client relaying a cloud session passes the cloud session's numbering through and its own locally built error results carry none; the in-process engine surface does not number yet. Absent from older producers.
      */
@@ -6610,6 +6754,7 @@ export declare type SDKResultSuccess = {
     origin?: SDKMessageOrigin;
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6671,6 +6816,7 @@ export declare type SDKSessionStateChangedMessage = {
     state: 'idle' | 'running' | 'requires_action';
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6693,6 +6839,7 @@ export declare type SDKSessionWritesLostMessage = {
     transcript_session_ids?: string[];
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6714,9 +6861,9 @@ export declare type SDKSettingsParseError = {
 };
 
 /**
- * Why Claude Code refused to start, so a host can offer the fix instead of a retry. org_pin_api_key_conflict: managed settings pin a first-party or Cloud gateway sign-in, and an Anthropic API key or auth token is configured instead. provider_not_allowed: managed settings list the API providers this machine may use (allowedProviders), and the session is set up for one that is not listed. org_verify_failed: the sign-in's organization could not be verified against the pin (network, or a revoked token). org_pin_mismatch: the sign-in belongs to an organization the pin does not allow. managed_settings_invalid: managed policy settings could not be read, the pin names no organization, or managed model settings (deniedModels, or an availableModels list matched exactly) block the default model and leave no allowed model to use instead. remote_settings_required_unavailable: managed settings the organization requires could not be loaded. gateway_signin_required: the Cloud gateway ended this sign-in. gateway_access_denied: the Cloud gateway refused managed settings for this account. proxy_invalid: a proxy setting is not a complete URL. temp_dir_unusable: the per-user temp directory is unsafe or could not be created. cwd_unavailable: the working directory was deleted, moved or cannot be read, or (not on Windows) a folder name in its path is not valid UTF-8 and a different file, folder or link stands at the name Claude Code reads it as, for that folder or one above it; start from another directory, rename that folder, or remove the other entry. shell_tool_missing: Windows has no shell tool: Git Bash is missing, and PowerShell is missing or turned off by CLAUDE_CODE_USE_POWERSHELL_TOOL. session_held_by_background: the conversation to resume or continue is running as a background session. worktree_resume_refused: the resume was refused because the session's worktree failed its safety checks or the resume was launched from inside it; errors says whether a re-run continues without the worktree. worktree_unverified: the session's worktree could not be verified right now; retrying may succeed. cli_version_too_old: this Claude Code version is below the minimum Anthropic requires. bypass_root: bypass permissions mode was requested while running as root. org_config_required_unavailable: the organization requires its policy limits and managed settings before a session starts, and they could not be loaded (network, proxy, or an Anthropic error); retrying may succeed. org_config_refused: the organization requires its policy limits and managed settings, and Anthropic refused them for this sign-in (expired or revoked session, or the organization does not allow Claude Code for this account); signing in again or an admin's change is the fix, not a retry. sandbox_required_unavailable: a working sandbox is required and it cannot run in this session, for example because bubblewrap is missing or the platform is not supported; make the sandbox available or have the requirement changed. initialize_not_first: Claude Code was started with --await-initialize, and its first stdin line was not the initialize control request (another message, or not valid JSON). Either the host wrote something else first, or a wrapper script between the host and Claude Code read or changed that line; the fix is in the host or the wrapper script, not a retry. config_file_invalid: a configuration file read at start-up is not valid JSON; errors names the file and, for the global configuration file, how to restore or repair it, and invalid_config_file has the paths as fields. The file is left unchanged, and every start without a terminal is refused until it is repaired, so a retry alone does not help. managed_settings_not_delivered: Claude Code was started with --managed-settings-in-initialize and could not use the managed settings in the initialize control request. Stdin ended or failed first, or its first line was too long; the request has no managedSettings object, that object could not be used, or the request's plugins or mcpServers field is malformed; or the launch does not read that request at start-up or also passes --managed-settings. errors says which. Claude Code starts no session without them; the fix is in the host or in a wrapper script between it and Claude Code, not a retry. initialize_fields_not_delivered: as managed_settings_not_delivered, for --initialize-fields and the settings or disallowedTools that it names; also when a named field's own flag (--settings, --disallowedTools) is passed too. sideload_flags_disabled: managed settings set disableSideloadFlags, and the launch names plugins, agents or MCP servers of its own; a start without them is not refused.
+ * Why Claude Code refused to start, so a host can offer the fix instead of a retry. org_pin_api_key_conflict: managed settings pin a first-party or Cloud gateway sign-in, and an Anthropic API key or auth token is configured instead. provider_not_allowed: managed settings list the API providers this machine may use (allowedProviders), and the session is set up for one that is not listed. org_verify_failed: the sign-in's organization could not be verified against the pin (network, or a revoked token). org_pin_mismatch: the sign-in belongs to an organization the pin does not allow. managed_settings_invalid: managed policy settings could not be read, the pin names no organization, or managed model settings (deniedModels, or an availableModels list matched exactly) block the default model and leave no allowed model to use instead. remote_settings_required_unavailable: managed settings the organization requires could not be loaded. gateway_signin_required: the Cloud gateway ended this sign-in. gateway_access_denied: the Cloud gateway refused managed settings for this account. proxy_invalid: a proxy setting is not a complete URL. temp_dir_unusable: the per-user temp directory is unsafe or could not be created. cwd_unavailable: the working directory was deleted, moved or cannot be read, or (not on Windows) a folder name in its path is not valid UTF-8 and a different file, folder or link stands at the name Claude Code reads it as, for that folder or one above it; start from another directory, rename that folder, or remove the other entry. shell_tool_missing: Windows has no shell tool: Git Bash is missing, and PowerShell is missing or turned off by CLAUDE_CODE_USE_POWERSHELL_TOOL. session_held_by_background: the conversation to resume or continue is running as a background session. worktree_resume_refused: the resume was refused because the session's worktree failed its safety checks or the resume was launched from inside it; errors says whether a re-run continues without the worktree. worktree_unverified: the session's worktree could not be verified right now; retrying may succeed. cli_version_too_old: this Claude Code version is below the minimum Anthropic requires. bypass_root: bypass permissions mode was requested while running as root. org_config_required_unavailable: the organization requires its policy limits and managed settings before a session starts, and they could not be loaded (network, proxy, or an Anthropic error); retrying may succeed. org_config_refused: the organization requires its policy limits and managed settings, and Anthropic refused them for this sign-in (expired or revoked session, or the organization does not allow Claude Code for this account); signing in again or an admin's change is the fix, not a retry. sandbox_required_unavailable: a working sandbox is required and it cannot run in this session, for example because bubblewrap is missing or the platform is not supported; make the sandbox available or have the requirement changed. initialize_not_first: Claude Code was started with --await-initialize, and its first stdin line was not the initialize control request (another message, or not valid JSON). Either the host wrote something else first, or a wrapper script between the host and Claude Code read or changed that line; the fix is in the host or the wrapper script, not a retry. config_file_invalid: a configuration file read at start-up is not valid JSON; errors names the file and, for the global configuration file, how to restore or repair it, and invalid_config_file has the paths as fields. The file is left unchanged, and every start without a terminal is refused until it is repaired, so a retry alone does not help. managed_settings_not_delivered: Claude Code was started with --managed-settings-in-initialize and could not use the managed settings in the initialize control request. Stdin ended or failed first, or its first line was too long; the request has no managedSettings object, that object could not be used, or the request's plugins or mcpServers field is malformed; or the launch does not read that request at start-up or also passes --managed-settings. errors says which. Claude Code starts no session without them; the fix is in the host or in a wrapper script between it and Claude Code, not a retry. initialize_fields_not_delivered: as managed_settings_not_delivered, for --initialize-fields and the settings, disallowedTools or additionalDirectories that it names; also when a named field's own flag (--settings, --disallowedTools, --add-dir) is passed too. sideload_flags_disabled: managed settings set disableSideloadFlags, and the launch names plugins, agents or MCP servers of its own; a start without them is not refused. resume_target_not_found: --resume named a session id or a transcript file, and Claude Code found no single conversation to load for it. The conversation may be gone, out of reach for now (a home folder not yet mounted, a folder that cannot be read), or stored twice. A retry finds the same unless that changes. consumer_terms_review_in_terminal: the account has not answered the updated Consumer Terms, and a start without a terminal cannot ask; the person runs claude in a terminal to review them, and a start after that is not refused. consumer_terms_accept_on_web: as consumer_terms_review_in_terminal, for a sign-in that cannot save the answer from Claude Code; the person accepts the terms on claude.ai, at the URL in errors. org_signin_ended: the person's organization sign-in has ended, and Claude Code has removed it. This start must load the managed settings of that organization. A retry gets the same answer. The fix is a new sign-in, either to that organization or, where the managed settings on this computer allow it, to the person's own account. Do not log the person out before you offer that sign-in: a logout deletes their own login, their saved MCP server logins and their plugin secrets.
  */
-export declare type SDKStartupFailureReason = 'org_pin_api_key_conflict' | 'provider_not_allowed' | 'org_verify_failed' | 'org_pin_mismatch' | 'managed_settings_invalid' | 'remote_settings_required_unavailable' | 'gateway_signin_required' | 'gateway_access_denied' | 'proxy_invalid' | 'temp_dir_unusable' | 'cwd_unavailable' | 'shell_tool_missing' | 'session_held_by_background' | 'worktree_resume_refused' | 'worktree_unverified' | 'cli_version_too_old' | 'bypass_root' | 'org_config_required_unavailable' | 'org_config_refused' | 'sandbox_required_unavailable' | 'initialize_not_first' | 'config_file_invalid' | 'managed_settings_not_delivered' | 'initialize_fields_not_delivered' | 'sideload_flags_disabled';
+export declare type SDKStartupFailureReason = 'org_pin_api_key_conflict' | 'provider_not_allowed' | 'org_verify_failed' | 'org_pin_mismatch' | 'managed_settings_invalid' | 'remote_settings_required_unavailable' | 'gateway_signin_required' | 'gateway_access_denied' | 'proxy_invalid' | 'temp_dir_unusable' | 'cwd_unavailable' | 'shell_tool_missing' | 'session_held_by_background' | 'worktree_resume_refused' | 'worktree_unverified' | 'cli_version_too_old' | 'bypass_root' | 'org_config_required_unavailable' | 'org_config_refused' | 'sandbox_required_unavailable' | 'initialize_not_first' | 'config_file_invalid' | 'managed_settings_not_delivered' | 'initialize_fields_not_delivered' | 'sideload_flags_disabled' | 'resume_target_not_found' | 'consumer_terms_review_in_terminal' | 'consumer_terms_accept_on_web' | 'org_signin_ended';
 
 export declare type SDKStatus = 'compacting' | 'requesting' | null;
 
@@ -6731,8 +6878,10 @@ export declare type SDKStatusMessage = {
 
 
 
+
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -6759,6 +6908,9 @@ export declare type SDKSystemMessage = {
          */
         source?: string;
     }[];
+    /**
+     * The model this turn runs. In a cloud or Remote Control worker, a turn that is only a local command (such as /model) or an appended message names the model the next turn runs.
+     */
     model: string;
     /**
      * Permission mode for controlling how tool executions are handled. 'default' - Standard behavior, prompts for dangerous operations. 'acceptEdits' - Auto-accept file edit operations. 'bypassPermissions' - Bypass all permission checks (requires allowDangerouslySkipPermissions). 'plan' - Planning mode, no actual tool execution. 'dontAsk' - Don't prompt for permissions, deny if not pre-approved. 'auto' - Use a model classifier to approve/deny permission prompts.
@@ -6771,6 +6923,7 @@ export declare type SDKSystemMessage = {
     terminal_slash_commands?: string[];
     output_style: string;
     skills: string[];
+
     plugins: {
         name: string;
         path: string;
@@ -6837,8 +6990,12 @@ export declare type SDKSystemMessage = {
 
 
 
+
+
+
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKTaskNotificationMessage = {
@@ -6852,11 +7009,18 @@ export declare type SDKTaskNotificationMessage = {
     tool_use_id?: string;
     status: 'completed' | 'failed' | 'stopped';
     /**
-     * Machine-readable cause, set only when the task did not end through an ordinary completion, failure, or stop. 'worker_restart': the worker process restarted and the resumed process found the task orphaned (always with status 'stopped').
+     * Machine-readable cause, set only when a resumed process closed the task. 'worker_restart': the worker process restarted and the resumed process found the task orphaned (always with status 'stopped'). 'unfinished_at_resume': a resumed process found, in the transcript, a task with no record of its end, and closed it (status 'stopped' or 'failed'). The task may have stopped earlier with no record. Claude Code starts no turn for this row.
      */
-    reason?: 'worker_restart';
+    reason?: 'worker_restart' | 'unfinished_at_resume';
+    /**
+     * The task's type, as on task_started. Only with reason 'unfinished_at_resume', where this process sent no task_started: 'local_agent' or 'local_workflow'. Absent for a shell command or a Monitor: one scan closes both, and a Monitor's launch result does not say which of its three types it has.
+     */
+    task_type?: string;
     output_file: string;
     summary: string;
+
+
+
 
     usage?: {
         total_tokens: number;
@@ -6864,9 +7028,15 @@ export declare type SDKTaskNotificationMessage = {
         duration_ms: number;
     };
     /**
+     * How long a shell task's command ran, in ms: from its launch, including any time in the foreground before it moved to the background, until it exited or Claude Code stopped it. It can leave out time the computer slept. Absent on other task types, for a command that could not start, that another process started or that runs on another machine, and from CLIs that predate it.
+     */
+    duration_ms?: number;
+    /**
      * CLI-owned: for a backgrounded MCP task (task_type mcp_task) that completed, the `resource_link` content blocks of its final result — the files it returned by reference — collected from the raw result before the CLI renders it as the text the model reads. A backgrounded task's tool_result is the placeholder text and its real result arrives as this notification, so this is where a host learns which files that tool call produced; join to the originating call via tool_use_id. Same fields and caps as tool_use_result.resourceLinks (at most 50 links, 64 KiB serialized), absent when the result had none or the task is any other type. Never populated from the server's _meta.
      */
     resource_links?: SDKMcpResourceLink[];
+
+
 
 
 
@@ -6880,6 +7050,7 @@ export declare type SDKTaskNotificationMessage = {
     ambient?: boolean;
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKTaskProgressMessage = {
@@ -6910,8 +7081,10 @@ export declare type SDKTaskProgressMessage = {
 
 
 
+
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKTaskStartedMessage = {
@@ -6960,6 +7133,7 @@ export declare type SDKTaskStartedMessage = {
     ambient?: boolean;
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SDKTaskUpdatedMessage = {
@@ -6980,9 +7154,11 @@ export declare type SDKTaskUpdatedMessage = {
         total_paused_ms?: number;
         error?: string;
         is_backgrounded?: boolean;
+
     };
     uuid: UUID;
     session_id: string;
+
 };
 
 /**
@@ -7010,6 +7186,7 @@ export declare type SDKToolProgressMessage = {
     task_id?: string;
     uuid: UUID;
     session_id: string;
+
     heartbeat?: boolean;
     subagent_type?: string;
     subagent_retry?: {
@@ -7020,6 +7197,7 @@ export declare type SDKToolProgressMessage = {
         error_status: number | null;
         error_category: string;
     };
+    description?: string;
 };
 
 export declare type SDKToolUseSummaryMessage = {
@@ -7028,6 +7206,7 @@ export declare type SDKToolUseSummaryMessage = {
     preceding_tool_use_ids: string[];
     uuid: UUID;
     session_id: string;
+
 
 };
 
@@ -7115,12 +7294,14 @@ export declare type SDKUserMessage = {
     parent_tool_use_id: string | null;
     isSynthetic?: boolean;
     /**
-     * Structured tool output — the tool's full Output object, not the string content sent to the model. The shape is per-tool, keyed by the matching tool_use block's name (see the *Output types in toolTypes); MCP and dynamic tools carry their own shapes, so the field stays unknown-typed. For the Agent/Task tool the completed shape is the subagent's final report without the model-directed agentId/usage trailer, plus run totals — render from it instead of parsing the tool_result text. A call that stepped aside for a message the user sent (today a WebFetch or WebSearch call) carries `{ detachedToolCall: true }` in place of its Output: the call is still running, and its result reaches the model in a later turn.
+     * Structured tool output — the tool's full Output object, not the string content sent to the model. The shape is per-tool, keyed by the matching tool_use block's name (see the *Output types in toolTypes); MCP and dynamic tools carry their own shapes, so the field stays unknown-typed. For the Agent/Task tool the completed shape is the subagent's final report without the model-directed agentId/usage trailer, plus run totals — render from it instead of parsing the tool_result text. A call that stepped aside for a message the user sent (today a WebFetch or WebSearch call) carries `{ detachedToolCall: true }` in place of its Output: the call is still running, and its result reaches the model in a later turn. Where a plugin rewrote the tool_result before it was stored, this holds only the Output's ids, paths, names, kinds, counts and flags, or text rebuilt from the rewritten tool_result: read any other member as optional.
      */
     tool_use_result?: unknown;
+
     priority?: 'now' | 'next' | 'later';
 
     origin?: SDKMessageOrigin;
+
 
 
 
@@ -7166,6 +7347,10 @@ export declare type SDKUserMessage = {
      * The client composed this turn from content the user did not type; the CLI delivers its text as written, with no `@path` file-mention expansion and no slash-command dispatch. On current CLIs the turn-start attachment pass is skipped as a whole: `@server:resource` MCP mentions are not expanded either, and the prompt is sent without the context the CLI normally attaches alongside it (nested `CLAUDE.md` and rules files, skill and tool listings, reminders); the pass the CLI runs between tool calls is unaffected.
      */
     client_composed?: true;
+
+
+
+
 
 
 
@@ -7221,12 +7406,14 @@ export declare type SDKUserMessageReplay = {
     parent_tool_use_id: string | null;
     isSynthetic?: boolean;
     /**
-     * Structured tool output — the tool's full Output object, not the string content sent to the model. The shape is per-tool, keyed by the matching tool_use block's name (see the *Output types in toolTypes); MCP and dynamic tools carry their own shapes, so the field stays unknown-typed. For the Agent/Task tool the completed shape is the subagent's final report without the model-directed agentId/usage trailer, plus run totals — render from it instead of parsing the tool_result text. A call that stepped aside for a message the user sent (today a WebFetch or WebSearch call) carries `{ detachedToolCall: true }` in place of its Output: the call is still running, and its result reaches the model in a later turn.
+     * Structured tool output — the tool's full Output object, not the string content sent to the model. The shape is per-tool, keyed by the matching tool_use block's name (see the *Output types in toolTypes); MCP and dynamic tools carry their own shapes, so the field stays unknown-typed. For the Agent/Task tool the completed shape is the subagent's final report without the model-directed agentId/usage trailer, plus run totals — render from it instead of parsing the tool_result text. A call that stepped aside for a message the user sent (today a WebFetch or WebSearch call) carries `{ detachedToolCall: true }` in place of its Output: the call is still running, and its result reaches the model in a later turn. Where a plugin rewrote the tool_result before it was stored, this holds only the Output's ids, paths, names, kinds, counts and flags, or text rebuilt from the rewritten tool_result: read any other member as optional.
      */
     tool_use_result?: unknown;
+
     priority?: 'now' | 'next' | 'later';
 
     origin?: SDKMessageOrigin;
+
 
 
 
@@ -7291,10 +7478,16 @@ export declare type SDKUserMessageReplay = {
 
 
 
+
+
+
+
     uuid: UUID;
     session_id: string;
     isReplay: true;
+
     file_attachments?: unknown[];
+
 };
 
 /**
@@ -7309,6 +7502,7 @@ export declare type SDKWorkerShuttingDownMessage = {
     reason: string;
     uuid: UUID;
     session_id: string;
+
 };
 
 export declare type SessionCronSummary = {
@@ -7832,7 +8026,7 @@ export declare interface Settings {
         replaceBuiltInOptions?: boolean;
     };
     /**
-     * Price usage at your organization's contracted rates instead of list price. Affects every spend figure Claude Code reports — /cost, the status line, the SDK total_cost_usd, --max-budget-usd, and the OpenTelemetry cost metric and events — which remain USD estimates, not an invoice (the per-Mtok price labels in /model stay at list). "overrides" maps a model ID to its USD-per-million-token rates (input, output, cacheRead, cacheWrite — all four required, each 0 to 10000; cacheWrite prices both 5-minute and 1-hour cache writes). A matching row is charged exactly as written; fast-mode and US-data-residency surcharges are not added on top. A key Claude Code itself uses for a built-in model — its ID such as "claude-sonnet-4-6", or its first-party, Bedrock (any or no region prefix), Vertex or Foundry ID — covers every dated and provider form of that model; any other key — a gateway model alias, or a spelling Claude Code does not itself use — matches that model ID only (case-insensitive), and such an exact match wins over a built-in row. On Bedrock an application inference profile is matched by its backing model. An invalid row or multiplier is reported and skipped; the rest still apply. "multiplier" in (0, 10] scales every computed cost, overridden or not (0.85 = 85% of the price, 1.2 = 120%). Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json), or — when none of those sets it — when supplied by a host application that manages the model provider; ignored in user, project, local and --settings sources.
+     * Price usage at your organization's contracted rates instead of list price. Affects every spend figure Claude Code reports — /cost, the status line, the SDK total_cost_usd, --max-budget-usd, and the OpenTelemetry cost metric and events — which remain USD estimates, not an invoice (the per-Mtok price labels in /model stay at list). "overrides" maps a model ID to its USD-per-million-token rates, each 0 to 10000. A row needs input, output, cacheRead, and cacheWrite5m and cacheWrite1h; the legacy cacheWrite is the price for whichever of those two is not set. Older versions skip a row without cacheWrite. longPrompt, with abovePromptTokens and all five rates, is for models with a different price for long prompts, such as Haiku 5.5. A matching row is charged exactly as written; fast-mode and US-data-residency surcharges are not added on top. A key Claude Code itself uses for a built-in model — its ID such as "claude-sonnet-4-6", or its first-party, Bedrock (any or no region prefix), Vertex or Foundry ID — covers every dated and provider form of that model; any other key — a gateway model alias, or a spelling Claude Code does not itself use — matches that model ID only (case-insensitive), and such an exact match wins over a built-in row. On Bedrock an application inference profile is matched by its backing model. An invalid row or multiplier is reported and skipped; the rest still apply. "multiplier" in (0, 10] scales every computed cost, overridden or not (0.85 = 85% of the price, 1.2 = 120%). Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json), or — when none of those sets it — when supplied by a host application that manages the model provider; ignored in user, project, local and --settings sources.
      */
     modelPricing?: {
         multiplier?: number;
@@ -7841,7 +8035,17 @@ export declare interface Settings {
                 input: number;
                 output: number;
                 cacheRead: number;
-                cacheWrite: number;
+                cacheWrite5m?: number;
+                cacheWrite1h?: number;
+                cacheWrite?: number;
+                longPrompt?: {
+                    input: number;
+                    output: number;
+                    cacheRead: number;
+                    abovePromptTokens: number;
+                    cacheWrite5m: number;
+                    cacheWrite1h: number;
+                };
             };
         };
     };
@@ -7882,7 +8086,7 @@ export declare interface Settings {
         };
     };
     /**
-     * Enterprise allowlist of the MCP servers users may use. Governs servers users add (user, project and local config, --mcp-config, agent frontmatter, plugins, claude.ai connectors); servers the organization itself delivers (managedMcpServers, and managed-mcp.json entries with no ${VAR} in their command, args, url or header values) are allowed without being listed; a managed-mcp.json entry with ${VAR} in any of those must match this list. An entry found only in a project's .claude/settings.json or .claude/settings.local.json can admit a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins) but can't keep one out. If undefined, all servers are allowed. If empty array, users can use no servers of their own. Denylist takes precedence - if a server is on both lists, it is denied.
+     * Enterprise allowlist of the MCP servers users may use. Governs servers users add (user, project and local config, --mcp-config, agent frontmatter, plugins, claude.ai connectors); servers the organization itself delivers (managedMcpServers, and managed-mcp.json entries with no ${VAR} in their command, args, url or header values) are allowed without being listed; a managed-mcp.json entry with ${VAR} in any of those must match this list. An entry found only in a project's .claude/settings.json or .claude/settings.local.json can admit a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins) but can't keep one out. If undefined, all servers are allowed. If empty array, users can use no servers of their own. Denylist takes precedence - if a server is on both lists, it is denied. In the Claude desktop app (v5.1231.0 or later), a list in managed settings also governs local MCP servers added in the app (Settings > Developer, and desktop extensions). desktopMcpServersListScope (v6.28899.2 or later) sets where.
      */
     allowedMcpServers?: {
         /**
@@ -7901,7 +8105,7 @@ export declare interface Settings {
         serverUrl?: string;
     }[];
     /**
-     * Enterprise denylist of MCP servers that are explicitly blocked. If a server is on the denylist, it will be blocked across all scopes including enterprise. An entry found only in a project's .claude/settings.json or .claude/settings.local.json does not apply to a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins). Denylist takes precedence over allowlist - if a server is on both lists, it is denied.
+     * Enterprise denylist of MCP servers that are explicitly blocked. If a server is on the denylist, it will be blocked across all scopes including enterprise. An entry found only in a project's .claude/settings.json or .claude/settings.local.json does not apply to a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins). Denylist takes precedence over allowlist - if a server is on both lists, it is denied. In the Claude desktop app (v5.1231.0 or later), a list in managed settings also blocks local MCP servers added in the app in local Code tab sessions and the Artifact pane. With desktopMcpServersListScope set to "all" (v6.28899.2 or later), it also blocks the servers in the app's config file (Settings > Developer > Edit config) in every tab and, from v7.37095.0, when the app sends them to an SSH host.
      */
     deniedMcpServers?: {
         /**
@@ -8234,9 +8438,10 @@ export declare interface Settings {
      */
     allowManagedPermissionRulesOnly?: boolean;
     /**
-     * When true (and set in managed settings), allowedMcpServers is only read from managed settings. deniedMcpServers still merges from all sources, so users can deny servers for themselves, in user settings for a server the organization provides. Users can still add their own MCP servers, but only the admin-defined allowlist applies.
+     * When true (and set in managed settings), allowedMcpServers is only read from managed settings. deniedMcpServers still merges from all sources, so users can deny servers for themselves, in user settings for a server the organization provides. Users can still add their own MCP servers, but only the admin-defined allowlist applies. In the Claude desktop app (v5.1231.0 or later), this key also covers local MCP servers added in the app, wherever the managed allowlist applies to them (see desktopMcpServersListScope). Without it, a person's own user settings can add to the managed allowlist. With it, only the managed allowlist applies.
      */
     allowManagedMcpServersOnly?: boolean;
+
     /**
      * Claude desktop app only. Where your allow list and deny list apply to MCP servers added in the Claude desktop app. "code" (default): Your allow list also governs MCP servers added in the Claude desktop app, in local Code tab sessions and the Artifact pane. "all": Same as "code". Your allow list and deny list also govern MCP servers in the app's config file (Settings > Developer > Edit config), in every tab (including Chat and Cowork) and when the app sends them to an SSH host. "off": Your allow list doesn't govern MCP servers added in the Claude desktop app. Read only from managed settings. Any other value counts as `all`. Where sources are merged or mixed, `off` counts as `all`. Leave the key out, or set it only in the managed source that holds your list. `deniedMcpServers` applies in local Code tab sessions and the Artifact pane with every value. MCP servers that the app sends to SSH hosts are governed by these lists, and by `strictPluginOnlyCustomization` for MCP, only with `all`, and not by older versions of the app. The Claude Code CLI reads nothing from this key, but written alone in a higher managed source it makes that source lead, and Claude Code skips the managed sources beneath it. Write it only beside the list it scopes.
      */
@@ -8250,7 +8455,7 @@ export declare interface Settings {
      */
     allowClaudeInChromeWithManagedMcp?: boolean;
     /**
-     * When set in managed settings, blocks non-plugin customization sources for the listed surfaces. Array form locks specific surfaces (e.g. ["skills", "hooks"]); `true` locks all four; `false` is an explicit no-op. Blocked: ~/.claude/{surface}/, .claude/{surface}/ (project), settings.json hooks, .mcp.json. NOT blocked: managed (policySettings) sources, plugin-provided customizations. Composes with strictKnownMarketplaces for end-to-end admin control — plugins gated by marketplace allowlist, everything else blocked here.
+     * When set in managed settings, blocks non-plugin customization sources for the listed surfaces. Array form locks specific surfaces (e.g. ["skills", "hooks"]); `true` locks all four; `false` is an explicit no-op. Blocked: ~/.claude/{surface}/, .claude/{surface}/ (project), settings.json hooks, .mcp.json. NOT blocked: managed (policySettings) sources, plugin-provided customizations. Composes with strictKnownMarketplaces for end-to-end admin control — plugins gated by marketplace allowlist, everything else blocked here. When it locks "mcp" (true, or an array that includes "mcp"), the Claude desktop app (v5.1231.0 or later) also keeps local MCP servers added in the app (Settings > Developer, and desktop extensions) out of local Code tab sessions and the Artifact pane. Connectors are not affected.
      */
     strictPluginOnlyCustomization?: boolean | ('skills' | 'agents' | 'hooks' | 'mcp')[];
     /**
@@ -9878,6 +10083,7 @@ export declare interface Settings {
          * Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
          */
         excludedCommands?: string[];
+
         /**
          * Custom ripgrep configuration for bundled ripgrep support. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
          */
@@ -10268,7 +10474,7 @@ export declare interface Settings {
 
 
     /**
-     * Set to false to stop Claude Code from compacting a long conversation while the session is idle. Defaults to true.
+     * Set to false to stop Claude Code from compacting a long conversation while the session is idle, or before your first message when you resume one whose prompt cache has expired. Defaults to true.
      */
     idleCompaction?: boolean;
     /**
@@ -10409,13 +10615,15 @@ export declare type SetupHookSpecificOutput = {
  */
 export declare type SlashCommand = {
     /**
-     * Skill name (without the leading slash)
+     * Skill name (without the leading slash). A display name with a space, other than a trailing ` (MCP)`, cannot be sent as `/name`, so that command is listed under its own name. In a `commands` list no two rows share a name: a command whose display name runs another command is listed under its own name, or not at all if it is hidden. An older Claude Code can list a name twice: /name then runs the row marked `builtin`, if there is one.
      */
     name: string;
     /**
      * Description of what the skill does
      */
     description: string;
+
+
     /**
      * Hint for skill arguments (e.g., "<file>")
      */
@@ -10425,9 +10633,10 @@ export declare type SlashCommand = {
      */
     aliases?: string[];
     /**
-     * True when the command is Claude Code's own; absent for a command defined by a user, project, plugin or MCP server. Rows can share a name: when a marked row carries it, /name runs that one, and an unmarked row is the one /name runs only when no marked row shares its name. The marker describes the row's name, not its aliases: a typed alias runs a command that has it as its name, when one exists, whatever this marker says.
+     * True when the command is Claude Code's own; absent for a command defined by a user, project, plugin or MCP server. The `skills` rows of reload_skills can share a name, and there a row is marked only when /name runs Claude Code's own command. The marker describes the row's name, not its aliases: a typed alias runs a command that has it as its name, when one exists, whatever this marker says.
      */
     builtin?: boolean;
+
 
 };
 
@@ -10509,6 +10718,7 @@ export declare interface SpareProcess extends AsyncDisposable {
     }>;
     /** Settles when the spare's process exits, claimed or not — a parked spare that dies should be replaced. */
     readonly exited: Promise<void>;
+
 
     /**
      * Terminate the process. Before a claim this discards the spare (and

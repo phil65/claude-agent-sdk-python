@@ -324,6 +324,8 @@ class UsageWindow(ClaudeCodeBaseModel):
 
     utilization: float | None
     """Percentage of the window used, 0-100."""
+    utilization_precise: float | None = None
+    """The same percentage to one decimal, for display (use ``utilization`` for limits)."""
     resets_at: str | None
     """ISO 8601 timestamp of the window's reset."""
 

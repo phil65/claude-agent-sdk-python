@@ -300,6 +300,8 @@ class BashGitPullRequest(TypedDict):
         "auto-merge-enabled",
         "auto-merge-disabled",
     ]
+    changed: NotRequired[bool]
+    """False when gh had nothing to do, so the action was not performed; absent otherwise."""
 
 
 class BashGitOperation(TypedDict):
@@ -707,6 +709,8 @@ class NotebookEditOutput(TypedDict):
     updated_file: str
     """The updated notebook content after modification."""
     old_source: NotRequired[str]
+    old_cell_type: NotRequired[Literal["code", "markdown", "raw"]]
+    """The type the cell had (replace/delete only); an unknown nbformat type counts as raw."""
     """The original source of the cell before the edit."""
 
 
@@ -1067,6 +1071,7 @@ class ArtifactUrlOutput(TypedDict):
     iconDropped: NotRequired[Literal[True]]
     audience: NotRequired[str]
     folder_audience: NotRequired[Literal["others", "unknown"]]
+    outsiders_invited: NotRequired[Literal[True]]
     seq: NotRequired[float]
     unchanged: NotRequired[Literal[True]]
     liveSubscription: NotRequired[str]
@@ -1080,6 +1085,7 @@ class ArtifactArtifactsArtifact(TypedDict):
     url: str
     favicon: NotRequired[str]
     updatedAt: NotRequired[str]
+    lastViewedAt: NotRequired[str]
     rel: NotRequired[Literal["mine", "shared"]]
     external: NotRequired[Literal[True]]
     role: NotRequired[Literal["editor", "commenter", "reader", "viewer"]]
@@ -1449,7 +1455,6 @@ class ProjectsProjectInfoOutput(TypedDict):
 
     method: Literal["project_info"]
     notice: NotRequired[str]
-    local_file: NotRequired[str]
     name: str
     description: str
     instructions: str

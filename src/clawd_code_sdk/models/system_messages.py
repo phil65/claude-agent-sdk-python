@@ -370,11 +370,16 @@ class TaskNotificationSystemMessage(BaseSystemMessage):
     task_id: str
     run_id: str | None = None
     status: TaskStatus
-    reason: Literal["worker_restart"] | None = None
+    reason: Literal["worker_restart", "unfinished_at_resume"] | None = None
+    """Set only when a resumed process closed the task."""
+    task_type: str | None = None
+    """Only with reason ``unfinished_at_resume``: ``local_agent`` or ``local_workflow``."""
     output_file: str
     summary: str
     tool_use_id: str | None = None
     usage: TaskProgressUsage | None = None
+    duration_ms: float | None = None
+    """How long a shell task's command ran, in ms (shell tasks only)."""
     resource_links: list[McpResourceLink] | None = None
     skip_transcript: bool | None = None
     """Whether to skip this message in the transcript."""

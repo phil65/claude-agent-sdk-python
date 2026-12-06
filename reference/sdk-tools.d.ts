@@ -327,7 +327,7 @@ export type FileReadOutput =
          */
         count: number;
         /**
-         * Directory containing extracted page images
+         * Temporary directory containing extracted page images. Do not rely on it after the call and the PostToolUse hooks that it waits for
          */
         outputDir: string;
       };
@@ -441,6 +441,7 @@ export type ArtifactOutput =
       iconDropped?: true;
       audience?: string;
       folder_audience?: "others" | "unknown";
+      outsiders_invited?: true;
       seq?: number;
       unchanged?: true;
       liveSubscription?: string;
@@ -452,6 +453,7 @@ export type ArtifactOutput =
         url: string;
         favicon?: string;
         updatedAt?: string;
+        lastViewedAt?: string;
         rel?: "mine" | "shared";
         external?: true;
         role?: "editor" | "commenter" | "reader" | "viewer";
@@ -681,7 +683,6 @@ export type ProjectsOutput =
   | {
       method: "project_info";
       notice?: string;
-      local_file?: string;
       name: string;
       description: string;
       instructions: string;
@@ -962,7 +963,7 @@ export interface GrepInput {
    */
   "-o"?: boolean;
   /**
-   * File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types.
+   * File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than glob for standard file types.
    */
   type?: string;
   /**
@@ -3557,6 +3558,10 @@ export interface BashOutput {
         | "draft"
         | "auto-merge-enabled"
         | "auto-merge-disabled";
+      /**
+       * false when gh answered that it had nothing to do (the PR already was merged, queued, closed, open, ready or draft), so the command did not perform the action; absent otherwise
+       */
+      changed?: boolean;
     };
   };
 }
@@ -3757,6 +3762,10 @@ export interface NotebookEditOutput {
    * The previous cell source (replace/delete only). Enables cell-relative diff rendering without re-reading the notebook.
    */
   old_source?: string;
+  /**
+   * The type that the cell had (replace/delete only). A type that nbformat does not define counts as raw.
+   */
+  old_cell_type?: "code" | "markdown" | "raw";
   /**
    * The ID of the cell that was edited
    */
@@ -4161,7 +4170,7 @@ export interface AskUserQuestionOutput {
        */
       notes?: string;
       /**
-       * How the question went unanswered: 'skipped' (the user skipped it), 'replied_in_chat' (the user sent a chat message instead), or 'dismissed' (the user closed the card). The model does not see this field; put the text it should read in `answers`. Absent when the question was answered, and also when the answering client did not report it (in a session that does not advertise ask_user_question_unanswered_v1, from an older client, or in an older transcript): then only the text in `answers` says how it ended. Treat any other value as absent.
+       * How the question went unanswered: 'skipped' (the user skipped it), 'replied_in_chat' (the user sent a chat message instead), or 'dismissed' (the user closed the card). With 'skipped', or with the text '[No preference]' in `answers`, the model reads that the question got no answer; it does not see the other values, so put the text it should read in `answers`. Absent when the question was answered, and also when the answering client did not report it (in a session that does not advertise ask_user_question_unanswered_v1, from an older client, or in an older transcript): then only the text in `answers` says how it ended. Treat any other value as absent.
        */
       unanswered?: "skipped" | "replied_in_chat" | "dismissed";
     };

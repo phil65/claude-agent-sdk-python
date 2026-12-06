@@ -206,6 +206,8 @@ class SDKPermissionDenial(TypedDict):
     tool_name: ToolName | str
     tool_use_id: str
     tool_input: ToolInput | dict[str, Any]
+    auto_mode_unchecked: NotRequired[Literal["no_check_in_session", "no_verdict"]]
+    """Auto mode refused the call without a safety check (it was not judged unsafe)."""
 
 
 class BaseMessage(BaseModel):
@@ -772,6 +774,7 @@ class ToolProgressMessage(BaseMessage):
     """Keep-alive tick with no new progress."""
     subagent_type: str | None = None
     subagent_retry: SubagentRetry | None = None
+    description: str | None = None
 
 
 class ToolUseSummaryMessage(BaseMessage):
