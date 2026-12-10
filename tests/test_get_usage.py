@@ -99,3 +99,90 @@ def test_without_plan_limits() -> None:
     data = {**RESPONSE, "subscription_type": None, "rate_limits_available": False}
     usage = SDKControlGetUsageResponse.model_validate({**data, "rate_limits": None})
     assert usage.rate_limits is None
+
+
+# CLI 2.1.341 (2026-12-10): rows carry percent_precise, extra_usage says why it is off
+# and how many decimals the currency has. Usage rows were strict: strict (test) mode
+# rejected the response.
+RESPONSE_2_1_341: dict[str, Any] = {
+    **RESPONSE,
+    "subscription_type": "max",
+    "rate_limits": {
+        "five_hour": None,
+        "seven_day": {
+            "utilization": 14,
+            "utilization_precise": 13.2,
+            "resets_at": "2026-12-13T12:59:59.849487+00:00",
+            "remaining_dollars": None,
+            **WINDOW_EXTRAS,
+        },
+        "extra_usage": {
+            "is_enabled": False,
+            "monthly_limit": None,
+            "used_credits": None,
+            "utilization": None,
+            "currency": None,
+            "decimal_places": None,
+            "disabled_reason": None,
+            "user_disabled": False,
+            "spend_limit_reached": False,
+            "credits_can_pay": "no",
+            "credits_ever_enabled": False,
+            "daily": None,
+            "weekly": None,
+        },
+        "limits": [
+            {
+                "kind": "weekly_all",
+                "group": "weekly",
+                "percent": 14,
+                "severity": "normal",
+                "resets_at": "2026-12-13T12:59:59.849487+00:00",
+                "scope": None,
+                "is_active": True,
+                "percent_precise": 13.2,
+            },
+            {
+                "kind": "weekly_scoped",
+                "group": "weekly",
+                "percent": 0,
+                "severity": "normal",
+                "resets_at": "2026-12-13T13:00:00+00:00",
+                "scope": {"model": {"id": None, "display_name": "Fable"}, "surface": None},
+                "is_active": False,
+                "percent_precise": 0,
+            },
+        ],
+    },
+}
+
+
+def test_parses_cli_2_1_341_response() -> None:
+    usage = SDKControlGetUsageResponse.model_validate(RESPONSE_2_1_341)
+    rate_limits = usage.rate_limits
+    assert rate_limits is not None
+    assert rate_limits.limits is not None
+    assert [row.percent_precise for row in rate_limits.limits] == [13.2, 0]
+    extra = rate_limits.extra_usage
+    assert extra is not None
+    assert extra.user_disabled is False
+    assert extra.spend_limit_reached is False
+    assert (extra.decimal_places, extra.disabled_reason) == (None, None)
+
+
+def test_extra_usage_amounts_in_the_currencys_decimals() -> None:
+    data = {
+        "is_enabled": True,
+        "monthly_limit": 5000,
+        "used_credits": 1240,
+        "utilization": 24.8,
+        "currency": "USD",
+        "decimal_places": 2,
+    }
+    extra = SDKControlGetUsageResponse.model_validate({
+        **RESPONSE,
+        "rate_limits": {"extra_usage": data},
+    }).rate_limits
+    assert extra is not None
+    assert extra.extra_usage is not None
+    assert extra.extra_usage.decimal_places == 2

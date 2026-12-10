@@ -283,11 +283,19 @@ class UsageReportLimitScope(ClaudeCodeBaseModel):
 
 
 class UsageReportLimit(ClaudeCodeBaseModel):
-    """A single rate limit entry."""
+    """A single rate limit entry (a row of the claude.ai usage endpoint).
+
+    Server-defined like the other usage models: unknown fields are ignored even in strict
+    (test) mode.
+    """
+
+    model_config = ConfigDict(extra="ignore")
 
     kind: str
     group: str
     percent: float
+    percent_precise: float | None = None
+    """The same percentage to one decimal, for display (use ``percent`` for limits)."""
     resets_at: str | None
     scope: UsageReportLimitScope | None = None
     severity: str
@@ -305,9 +313,20 @@ class UsageReportExtraUsage(ClaudeCodeBaseModel):
 
     is_enabled: bool
     monthly_limit: float | None
+    """Monthly spend limit in minor units of ``currency`` (see ``decimal_places``)."""
     used_credits: float | None
+    """Spend so far this month, in minor units of ``currency``."""
     utilization: float | None
     currency: str | None = None
+    decimal_places: int | None = None
+    """Decimal places of ``currency``: amounts are ``value / 10**decimal_places`` (cents for
+    USD when absent)."""
+    disabled_reason: str | None = None
+    """Why extra usage is off (server-defined), when it is."""
+    user_disabled: bool | None = None
+    """The user turned extra usage off."""
+    spend_limit_reached: bool | None = None
+    """The monthly spend limit is used up."""
 
 
 class UsageReportRateLimits(ClaudeCodeBaseModel):
