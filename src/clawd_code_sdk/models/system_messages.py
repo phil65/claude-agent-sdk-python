@@ -105,6 +105,8 @@ class BaseSystemMessage(BaseModel):
     type: Literal["system"] = "system"
     uuid: str
     session_id: str
+    written_at: str | None = None
+    """ISO 8601 time the CLI wrote the message (undocumented, CLI 2.1.341)."""
 
 
 class NotificationSystemMessage(BaseSystemMessage):
@@ -245,6 +247,8 @@ class InitSystemMessage(BaseSystemMessage):
     effort: ReasoningEffort | None = None
     view_mode: Literal["focus", "default"] | None = None
     capabilities: list[str] | None = None
+    sandbox_enabled: bool | None = None
+    """Whether commands run sandboxed (undocumented, CLI 2.1.341)."""
     memory_paths: dict[str, str] | None = None
     """Auto-memory directories by kind (undocumented)."""
     original_cwd: str | None = None

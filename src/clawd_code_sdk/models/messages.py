@@ -218,6 +218,8 @@ class BaseMessage(BaseModel):
     )
 
     uuid: str
+    written_at: str | None = None
+    """ISO 8601 time the CLI wrote the message (undocumented, CLI 2.1.341)."""
 
 
 class FileAttachment(BaseModel):

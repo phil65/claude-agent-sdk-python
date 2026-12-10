@@ -80,6 +80,15 @@ class ClaudeCodeCommandInfo(ClaudeCodeBaseModel):
     builtin: bool | None = None
     """Whether this is a built-in command (as opposed to a skill/plugin/custom command)."""
 
+    menu_description: str | None = None
+    """Short description for a command menu (undocumented, sent by CLI 2.1.341)."""
+
+    description_ending: str | None = None
+    """Suffix shown after the description, e.g. `` (project)`` (undocumented, CLI 2.1.341)."""
+
+    host_line_runs_own: bool | None = None
+    """Undocumented flag (CLI 2.1.341), not described upstream."""
+
 
 class ClaudeCodeAccountInfo(ClaudeCodeBaseModel):
     """Account information from Claude Code."""
@@ -179,6 +188,19 @@ class ClaudeCodeServerInfo(ClaudeCodeBaseModel):
 
     capabilities: list[str] | None = None
     """Feature capability tags supported by the CLI (undocumented, informational)."""
+
+    sandbox_enabled: bool | None = None
+    """Whether the CLI runs commands sandboxed (undocumented, CLI 2.1.341)."""
+
+    stored_login_organization_uuid: str | None = None
+    """Organization of the stored login (undocumented, CLI 2.1.341)."""
+
+    work_in_flight: dict[str, Any] | None = None
+    """Work the CLI has running, e.g. ``background_tasks`` and ``busy`` (undocumented,
+    CLI 2.1.341)."""
+
+    host_worded_ask_rules: bool | None = None
+    """Undocumented flag (CLI 2.1.341), not described upstream."""
 
     resumes_deferred_tool: Literal[True] | None = None
     """A turn for a tool call that a PreToolUse hook deferred starts with no prompt, and a
