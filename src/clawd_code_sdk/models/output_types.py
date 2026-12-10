@@ -1426,6 +1426,7 @@ class ProjectsProjectInfoDoc(TypedDict):
 
     path: str
     created_at: str | None
+    updated_at: NotRequired[str]
 
 
 class ProjectsProjectInfoFile(TypedDict):
@@ -1455,6 +1456,7 @@ class ProjectsProjectInfoOutput(TypedDict):
 
     method: Literal["project_info"]
     notice: NotRequired[str]
+    dates_notice: NotRequired[str]
     name: str
     description: str
     instructions: str
@@ -1474,6 +1476,8 @@ class ProjectsProjectReadOutput(TypedDict):
     content: NotRequired[str]
     local_file: NotRequired[str]
     created_at: str | None
+    updated_at: NotRequired[str]
+    dates_notice: NotRequired[str]
 
 
 class ProjectsProjectSearchHit(TypedDict):
@@ -1482,6 +1486,7 @@ class ProjectsProjectSearchHit(TypedDict):
     name: NotRequired[str]
     doc_uuid: NotRequired[str]
     text: NotRequired[str]
+    updated_at: NotRequired[str]
     image_attached: NotRequired[bool]
     page: NotRequired[int]
 
@@ -1580,6 +1585,8 @@ class ReadMcpResourceDirOutput(TypedDict):
     """
     error: NotRequired[str]
     """Human-readable error when the server could not list the directory"""
+    leftOut: NotRequired[int]
+    """How many more children the directory has than are listed."""
 
 
 class ReportFindingsOutput(TypedDict):
@@ -1881,14 +1888,6 @@ class PushNotificationOutput(TypedDict):
     """
 
 
-class ClaudeDesignOutput(TypedDict):
-    """Output of the ClaudeDesign tool."""
-
-    operation: str
-    content: list[dict[str, Any]]
-    isError: NotRequired[bool]
-
-
 # ---------------------------------------------------------------------------
 # Union of all tool_use_result types
 # ---------------------------------------------------------------------------
@@ -1946,7 +1945,6 @@ ToolUseResult = (
     | CronDeleteOutput
     | CronListOutput
     | PushNotificationOutput
-    | ClaudeDesignOutput
 )
 
 #: Mapping from tool name to its ``tool_use_result`` type.
@@ -2003,7 +2001,6 @@ TOOL_USE_RESULT_TYPES: dict[ToolName, type[ToolUseResult]] = {
     "propose_skills": ProposeSkillsOutput,
     "ProposeGoal": ProposeGoalOutput,
     "PushNotification": PushNotificationOutput,
-    "ClaudeDesign": ClaudeDesignOutput,
 }
 
 

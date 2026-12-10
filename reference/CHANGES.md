@@ -1,61 +1,56 @@
-# SDK reference changes: 0.3.332 → 0.3.337
+# SDK reference changes: 0.3.337 → 0.3.341
 
 ## sdk.d.ts
 
-### Added (2)
+### Changed (9)
 
-- `type InterruptHookInput`
-    - `hook_event_name:'Interrupt'`
-    - `source:'user'|'session'|'system'`
-    - `reason:'stop'|'permission_denied'|'rewind'|'other'`
-    - `via?:'terminal'|'client'`
-- `type SDKControlMcpStatusResponse`
-    - `mcpServers:coreTypes.McpServerStatus[]`
-
-### Changed (11)
-
-- `const HOOK_EVENTS`
-    - old: `export declare const HOOK_EVENTS:readonly['PreToolUse','PostToolUse','PostToolUseFailure','PostToolBatch','Notification','UserPromptSubmit','UserPromptExpansion','SessionStart','SessionEnd','Stop','StopFailure','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelSwitch','PostModelSwi…`
-    - new: `export declare const HOOK_EVENTS:readonly['PreToolUse','PostToolUse','PostToolUseFailure','PostToolBatch','Notification','UserPromptSubmit','UserPromptExpansion','SessionStart','SessionEnd','Stop','StopFailure','Interrupt','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelSwitch','…`
-- `type HookEvent`
-    - `+` `'Interrupt'`
-- `type HookInput`
-    - `+` `InterruptHookInput`
-- `type McpServerProvenance`
-    - `+` `built_in?:true`
-- `type PermissionDecisionClassification`
-    - `+` `'config'`
-- `type SDKControlGetUsageResponse`
-    - `~` `rate_limits:{five_hour?:{utilization:number|null;resets_at:string|null;}|null;seven_day?:{utilization:number|null;resets_at:string|null;}|null;seven_day_oauth_…` → `rate_limits:{five_hour?:{utilization:number|null;utilization_precise?:number|null;resets_at:string|null;}|null;seven_day?:{utilization:number|null;utilization_…`
-- `type SDKPermissionDenial`
-    - `+` `auto_mode_unchecked?:'no_check_in_session'|'no_verdict'`
-- `type SDKStartupFailureReason`
-    - `+` `'consumer_terms_accept_on_web'`
-    - `+` `'consumer_terms_review_in_terminal'`
-    - `+` `'org_signin_ended'`
-    - `+` `'resume_target_not_found'`
-- `type SDKTaskNotificationMessage`
-    - `+` `duration_ms?:number`
-    - `+` `task_type?:string`
-    - `~` `reason?:'worker_restart'` → `reason?:'worker_restart'|'unfinished_at_resume'`
-- `type SDKToolProgressMessage`
-    - `+` `description?:string`
+- `type CanUseTool`
+    - old: `export declare type CanUseTool=(toolName:string,input:Record<string,unknown>,options:{signal:AbortSignal;suggestions?:PermissionUpdate[];blockedPath?:string;mcpServer?:{name:string;source:string;};decisionReason?:string;title?:string;displayName?:string;description?:string;defaultToNo?:boolean;supp…`
+    - new: `export declare type CanUseTool=(toolName:string,input:Record<string,unknown>,options:{signal:AbortSignal;suggestions?:PermissionUpdate[];blockedPath?:string;mcpServer?:{name:string;source:string;};decisionReason?:string;title?:string;displayName?:string;description?:string;defaultToNo?:boolean;auto…`
+- `type Options`
+    - `+` `askWhenAutoModeCannotCheck?:boolean`
+- `const PublishedSandboxSettingsSchema`
+    - old: `declare const PublishedSandboxSettingsSchema:()=>z.ZodObject<{enabled:z.ZodOptional<z.ZodBoolean>;failIfUnavailable:z.ZodOptional<z.ZodBoolean>;autoAllowBashIfSandboxed:z.ZodOptional<z.ZodBoolean>;allowUnsandboxedCommands:z.ZodOptional<z.ZodBoolean>;network:z.ZodOptional<z.ZodObject<{allowedDomains…`
+    - new: `declare const PublishedSandboxSettingsSchema:()=>z.ZodObject<{enabled:z.ZodOptional<z.ZodBoolean>;failIfUnavailable:z.ZodOptional<z.ZodBoolean>;autoAllowBashIfSandboxed:z.ZodOptional<z.ZodBoolean>;allowUnsandboxedCommands:z.ZodOptional<z.ZodBoolean>;network:z.ZodOptional<z.ZodObject<{allowedDomains…`
+- `type SDKControlInitializeRequest`
+    - `+` `askWhenAutoModeCannotCheck?:boolean`
+- `type SDKControlInitializeResponse`
+    - `+` `resumes_deferred_tool?:true`
+- `type SDKControlPermissionRequest`
+    - `+` `auto_mode_unchecked?:true`
+- `type SDKControlRenameSessionRequest`
+    - `~` `source?:'remote'|'host'` → `source?:'remote'|'host'|'model'`
+- `const SandboxCredentialsConfigSchema`
+    - old: `declare const SandboxCredentialsConfigSchema:()=>z.ZodOptional<z.ZodObject<{files:z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodObject<{path:z.ZodString;mode:z.ZodEnum<{deny:"deny";mask:"mask";}>;extract:z.ZodOptional<z.ZodString>;onExtractNoMatch:z.ZodOptional<z.ZodEnum<{deny:"deny";error:"error";…`
+    - new: `declare const SandboxCredentialsConfigSchema:()=>z.ZodOptional<z.ZodObject<{preset:z.ZodOptional<z.ZodEnum<{none:"none";standard:"standard";}>>;files:z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodObject<{path:z.ZodString;mode:z.ZodEnum<{deny:"deny";mask:"mask";}>;extract:z.ZodOptional<z.ZodString>;…`
 - `interface Settings`
-    - `~` `modelPricing?:{multiplier?:number;overrides?:{[k:string]:{input:number;output:number;cacheRead:number;cacheWrite:number;};};}` → `modelPricing?:{multiplier?:number;overrides?:{[k:string]:{input:number;output:number;cacheRead:number;cacheWrite5m?:number;cacheWrite1h?:number;cacheWrite?:num…`
+    - `+` `customHeadersHelper?:string`
+    - `+` `lockedEffortLevel?:'low'|'medium'|'high'|'xhigh'`
+    - `~` `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{allowedDomains?:string[];de…` → `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{allowedDomains?:string[];de…`
 
 ## sdk-tools.d.ts
 
-### Changed (4)
+### Removed (2)
 
-- `type ArtifactOutput`
-    - `+` `{artifacts:{title:string;url:string;favicon?:string;updatedAt?:string;lastViewedAt?:string;rel?:"mine"|"shared";external?:true;role?:"editor"|"commenter"|"read…`
-    - `+` `{url:string;path:string;artifact_id?:string;title?:string;version?:string;capabilities?:unknown;stored?:{contract:string;preferredContract?:string;capabilities…`
-    - `-` `{artifacts:{title:string;url:string;favicon?:string;updatedAt?:string;rel?:"mine"|"shared";external?:true;role?:"editor"|"commenter"|"reader"|"viewer";outsider…`
-    - `-` `{url:string;path:string;artifact_id?:string;title?:string;version?:string;capabilities?:unknown;stored?:{contract:string;preferredContract?:string;capabilities…`
-- `interface BashOutput`
-    - `~` `gitOperation?:{commit?:{sha:string;kind:"committed"|"amended"|"cherry-picked";branch?:string;};push?:{branch:string;};branch?:{ref:string;action:"merged"|"reba…` → `gitOperation?:{commit?:{sha:string;kind:"committed"|"amended"|"cherry-picked";branch?:string;};push?:{branch:string;};branch?:{ref:string;action:"merged"|"reba…`
-- `interface NotebookEditOutput`
-    - `+` `old_cell_type?:"code"|"markdown"|"raw"`
+- `interface ClaudeDesignInput`
+- `interface ClaudeDesignOutput`
+
+### Changed (6)
+
+- `interface BashInput`
+    - `+` `allowed_domains?:string[]`
+- `interface MonitorInput`
+    - `+` `allowed_domains?:string[]`
 - `type ProjectsOutput`
-    - `+` `{method:"project_info";notice?:string;name:string;description:string;instructions:string;docs:{path:string;created_at:string|null;}[];files?:{path:string;file_…`
-    - `-` `{method:"project_info";notice?:string;local_file?:string;name:string;description:string;instructions:string;docs:{path:string;created_at:string|null;}[];files?…`
+    - `+` `{method:"project_info";notice?:string;dates_notice?:string;name:string;description:string;instructions:string;docs:{path:string;created_at:string|null;updated_…`
+    - `+` `{method:"project_read";notice?:string;path:string;file_kind?:string;content?:string;local_file?:string;created_at:string|null;updated_at?:string;dates_notice?:…`
+    - `+` `{method:"project_search";notice?:string;rag:boolean;hits?:{name?:string;doc_uuid?:string;text?:string;updated_at?:string;image_attached?:boolean;page?:number;}…`
+    - `-` `{method:"project_info";notice?:string;name:string;description:string;instructions:string;docs:{path:string;created_at:string|null;}[];files?:{path:string;file_…`
+    - `-` `{method:"project_read";notice?:string;path:string;file_kind?:string;content?:string;local_file?:string;created_at:string|null;}`
+    - `-` `{method:"project_search";notice?:string;rag:boolean;hits?:{name?:string;doc_uuid?:string;text?:string;image_attached?:boolean;page?:number;}[];docs?:string[];}`
+- `interface ReadMcpResourceDirOutput`
+    - `+` `leftOut?:number`
+- `type ToolInputSchemas`
+    - `-` `ClaudeDesignInput`
+- `type ToolOutputSchemas`
+    - `-` `ClaudeDesignOutput`

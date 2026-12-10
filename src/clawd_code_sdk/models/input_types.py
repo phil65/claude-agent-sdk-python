@@ -107,6 +107,13 @@ class BashInput(TypedDict):
     """Clear, concise description of what this command does in 5-10 words."""
     run_in_background: NotRequired[bool]
     """Set to true to run this command in the background."""
+    allowed_domains: NotRequired[list[str]]
+    """Hosts this sandboxed command needs that the sandbox's network allowlist does not cover.
+
+    A domain, a wildcard (``*.pythonhosted.org``) or an address, each with an optional
+    ``:port``; at most 100. Auto mode only: reviewed with the command and, if approved,
+    applies to this one command; ignored in any other mode.
+    """
 
 
 @_extra_allow
@@ -486,19 +493,6 @@ class SendFeedbackInput(TypedDict):
 
 
 @_extra_allow
-class ClaudeDesignInput(TypedDict):
-    """Input for the ClaudeDesign tool."""
-
-    operation: str
-    """Claude Design action to perform.
-
-    Call with "list" first to discover the available operations and their argument schemas.
-    """
-    arguments: dict[str, Any]
-    """Action input object (server-validated). Pass {} for operations that take no input."""
-
-
-@_extra_allow
 class ProjectsInput(TypedDict):
     """Input for the Projects tool."""
 
@@ -782,6 +776,13 @@ class MonitorInput(TypedDict):
     Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends
     the watch. Cannot be combined with command.
     """
+    allowed_domains: NotRequired[list[str]]
+    """Hosts this sandboxed command needs that the sandbox's network allowlist does not cover.
+
+    A domain, a wildcard (``*.pythonhosted.org``) or an address, each with an optional
+    ``:port``; at most 100. Auto mode only: reviewed with the command and, if approved,
+    applies to this one command; ignored in any other mode.
+    """
 
 
 @_extra_allow
@@ -1063,7 +1064,6 @@ ToolInput = (
     | ReadMcpResourceDirInput
     | ReportFindingsInput
     | SendFeedbackInput
-    | ClaudeDesignInput
     | ProjectsInput
     | TaskCreateInput
     | TaskGetInput
@@ -1117,7 +1117,6 @@ TOOL_INPUT_TYPES: dict[ToolName, type[ToolInput]] = {
     "ReadMcpResourceDirTool": ReadMcpResourceDirInput,
     "ReportFindings": ReportFindingsInput,
     "SendFeedback": SendFeedbackInput,
-    "ClaudeDesign": ClaudeDesignInput,
     "Projects": ProjectsInput,
     "TaskCreate": TaskCreateInput,
     "TaskGet": TaskGetInput,

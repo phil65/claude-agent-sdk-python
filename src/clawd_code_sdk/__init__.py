@@ -133,7 +133,7 @@ from .session import (
 
 # MCP Server Support
 
-__cli_version__ = "2.1.337"
+__cli_version__ = "2.1.341"
 
 
 __all__ = [

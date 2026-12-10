@@ -73,7 +73,6 @@ ToolName = Literal[
     "Artifact",
     "AskUserQuestion",
     "Bash",
-    "ClaudeDesign",
     "CronCreate",
     "CronDelete",
     "CronList",

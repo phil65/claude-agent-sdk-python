@@ -180,6 +180,11 @@ class ClaudeCodeServerInfo(ClaudeCodeBaseModel):
     capabilities: list[str] | None = None
     """Feature capability tags supported by the CLI (undocumented, informational)."""
 
+    resumes_deferred_tool: Literal[True] | None = None
+    """A turn for a tool call that a PreToolUse hook deferred starts with no prompt, and a
+    result follows it: the call's hook callbacks answer over stdin, so keep stdin open until
+    that result. Absent otherwise, and from CLIs that predate the field."""
+
     current_permission_mode: str | None = None
     """Permission mode the session is currently in (undocumented)."""
 

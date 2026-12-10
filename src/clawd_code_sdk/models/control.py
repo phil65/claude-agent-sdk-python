@@ -106,6 +106,11 @@ class SDKControlPermissionRequest(_ControlBase):
     (e.g. Windows path bypass, dangerous rm);
     true = all safety checks MAY be classifier-approved
     (e.g. sensitive-file paths). Absent when no safetyCheck is involved."""
+    auto_mode_unchecked: Literal[True] | None = None
+    """Auto mode's safety check did not run for this call (``ask_when_auto_mode_cannot_check``).
+
+    Show it to a person. An allow covers this call only: permission updates sent with it
+    are dropped."""
 
 
 class SdkMcpServerManifest(TypedDict, total=False):
@@ -161,6 +166,11 @@ class SDKControlInitializeRequest(_ControlBase):
     Has no effect when a custom (non-preset) system prompt is in use."""
     json_schema: dict[str, Any] | None = Field(default=None, serialization_alias="jsonSchema")
     prompt_suggestions: bool | None = Field(default=None, serialization_alias="promptSuggestions")
+    ask_when_auto_mode_cannot_check: bool | None = Field(
+        default=None, serialization_alias="askWhenAutoModeCannotCheck"
+    )
+    """Where auto mode's safety check isn't available, ask ``can_use_tool`` (marked
+    ``auto_mode_unchecked``) instead of refusing the call."""
     agent_progress_summaries: bool | None = Field(
         default=None, serialization_alias="agentProgressSummaries"
     )
@@ -368,7 +378,9 @@ class SDKControlRenameSessionRequest(_ControlBase):
 
     subtype: Literal["rename_session"] = "rename_session"
     title: str
-    source: Literal["remote", "host"] | None = None
+    source: Literal["remote", "host", "model"] | None = None
+    """Who chose the title: ``remote`` (claude.ai, the default), ``host`` (the hosting
+    application) or ``model``."""
     session_id: str | None = None
 
 

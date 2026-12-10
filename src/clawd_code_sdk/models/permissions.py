@@ -128,6 +128,12 @@ class ToolPermissionContext:
     input: dict[str, Any] | None = None
     """The input to the tool that generated this permission request."""
 
+    auto_mode_unchecked: bool = False
+    """Auto mode's safety check did not run for this call: show it to a person.
+
+    An allow covers this call only; permission updates sent with it are dropped.
+    """
+
     @classmethod
     def from_permission_request(cls, req: SDKControlPermissionRequest) -> Self:
         """Create a PermissionContext from a permission request."""
@@ -142,6 +148,7 @@ class ToolPermissionContext:
             description=req.description,
             tool_name=req.tool_name,
             input=req.input,
+            auto_mode_unchecked=bool(req.auto_mode_unchecked),
         )
 
 

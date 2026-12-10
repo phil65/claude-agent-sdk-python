@@ -280,6 +280,7 @@ class ClaudeSDKClient:
             append_system_prompt=append_system_prompt,
             json_schema=options.get_json_schema(),
             prompt_suggestions=options.prompt_suggestions,
+            ask_when_auto_mode_cannot_check=options.ask_when_auto_mode_cannot_check,
             exclude_dynamic_sections=options.exclude_dynamic_sections,
             sdk_mcp_servers=list(query.sdk_mcp_servers.keys()) or None,
             sdk_mcp_server_configs=options.sdk_mcp_server_configs(),

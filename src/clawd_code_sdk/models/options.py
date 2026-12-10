@@ -392,6 +392,14 @@ class ClaudeAgentOptions:
     """Enable 1M token context window (Sonnet 4/4.5 only)."""
     prompt_suggestions: bool | None = None
     """Whether to create prompt suggestions."""
+    ask_when_auto_mode_cannot_check: bool | None = None
+    """Where auto mode's safety check isn't available (e.g. behind a gateway that drops it),
+    ask ``on_permission`` with ``auto_mode_unchecked`` set instead of refusing the call.
+
+    Set it only if a person answers: a callback that allows everything runs the call with no
+    check. Calls stay refused when the check fails or times out, and under auto mode deny
+    rules. Needs ``on_permission``.
+    """
     agent_progress_summaries: bool | None = None
     """Enable periodic AI-generated progress summaries for running subagents.
 
