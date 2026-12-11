@@ -206,8 +206,11 @@ class SDKPermissionDenial(TypedDict):
     tool_name: ToolName | str
     tool_use_id: str
     tool_input: ToolInput | dict[str, Any]
-    auto_mode_unchecked: NotRequired[Literal["no_check_in_session", "no_verdict"]]
-    """Auto mode refused the call without a safety check (it was not judged unsafe)."""
+    auto_mode_unchecked: NotRequired[Literal["no_check_in_session", "no_verdict", "nobody_to_ask"]]
+    """Refused without auto mode's safety check (it was not judged unsafe).
+
+    ``nobody_to_ask``: outside auto mode the call needed a person's approval and nobody could
+    be asked. New values are additive."""
 
 
 class BaseMessage(BaseModel):

@@ -153,6 +153,13 @@ class HookEffort(TypedDict):
     level: str
 
 
+class HookContextWindow(TypedDict):
+    """Context window of the model in use when the hook fired."""
+
+    context_window_size: int
+    """Size of the model's context window, in tokens."""
+
+
 class McpServerProvenance(TypedDict):
     """Which MCP server (and config source) a tool call belongs to."""
 
@@ -173,6 +180,10 @@ class BaseHookInput(TypedDict):
     """ID of the user prompt that started the current turn."""
     permission_mode: NotRequired[str]
     effort: NotRequired[HookEffort]
+    model: NotRequired[str]
+    """Model in use (with any ``[1m]`` suffix); a subagent's own model in a subagent."""
+    context_window: NotRequired[HookContextWindow]
+    """Context window of ``model``; on the same events as ``model``, except SessionStart."""
 
 
 class PreToolUseHookInput(BaseHookInput):

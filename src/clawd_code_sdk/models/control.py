@@ -106,6 +106,9 @@ class SDKControlPermissionRequest(_ControlBase):
     (e.g. Windows path bypass, dangerous rm);
     true = all safety checks MAY be classifier-approved
     (e.g. sensitive-file paths). Absent when no safetyCheck is involved."""
+    non_blocking: Literal[True] | None = None
+    """Claude does not wait for the answer (e.g. a call auto mode blocked in a turn that has
+    ended): a host can leave its message box in place."""
     auto_mode_unchecked: Literal[True] | None = None
     """Auto mode's safety check did not run for this call (``ask_when_auto_mode_cannot_check``).
 
@@ -804,10 +807,10 @@ class SDKControlMcpReadResourceResponse(BaseModel):
 
 
 class SDKControlUpdateSettingsRequest(_ControlBase):
-    """Writes settings to the local or user settings file."""
+    """Writes settings to the local or user settings file, or the project's config entry."""
 
     subtype: Literal["update_settings"] = "update_settings"
-    source: Literal["localSettings", "userSettings"]
+    source: Literal["localSettings", "userSettings", "projectConfig"]
     settings: dict[str, Any]
 
 

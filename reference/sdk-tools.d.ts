@@ -836,7 +836,7 @@ export interface BashInput {
    */
   description?: string;
   /**
-   * Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.
+   * Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms). If a command needs longer, split it or first tell the user, who can raise the max with BASH_MAX_TIMEOUT_MS.
    */
   run_in_background?: boolean;
   /**
@@ -3370,7 +3370,7 @@ export interface ArtifactInput {
    */
   scope?: "mine" | "shared" | "all";
   /**
-   * Title for the artifact — the name shown in the browser tab and gallery. A short, distinctive noun-phrase name — not a generic label, a summary, or a name with an appended explainer. Prefer a <title> tag at the top of the HTML itself; this parameter fills in only when the file lacks one in the first 8KB of the file, and never overrides the tag. HTML publishes only — Markdown pages keep their filename identity. Content always comes from file_path — there is no inline content parameter.
+   * Title for the artifact — the name shown in the browser tab and gallery. A short, distinctive noun-phrase name, in sentence case unless the user gave it — not a generic label, a summary, or a name with an appended explainer. Prefer a <title> tag at the top of the HTML itself; this parameter fills in only when the file lacks one in the first 8KB of the file, and never overrides the tag. HTML publishes only — Markdown pages keep their filename identity. Content always comes from file_path — there is no inline content parameter.
    */
   title?: string;
   /**
@@ -3446,7 +3446,7 @@ export interface EnterWorktreeInput {
 }
 export interface ExitWorktreeInput {
   /**
-   * "keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch.
+   * "keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch; the result says if the branch could not be deleted.
    */
   action: "keep" | "remove";
   /**

@@ -153,6 +153,7 @@ TerminalReason = Literal[
     "background_requested",
     "completed",
     "budget_exhausted",
+    "five_hour_line_reached",
     "structured_output_retry_exhausted",
     "tool_deferred_unavailable",
     "turn_setup_failed",

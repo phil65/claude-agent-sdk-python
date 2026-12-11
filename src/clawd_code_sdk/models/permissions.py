@@ -134,6 +134,10 @@ class ToolPermissionContext:
     An allow covers this call only; permission updates sent with it are dropped.
     """
 
+    non_blocking: bool = False
+    """Claude does not wait for the answer (e.g. a call auto mode blocked in a turn that has
+    ended): a host can leave its message box in place."""
+
     @classmethod
     def from_permission_request(cls, req: SDKControlPermissionRequest) -> Self:
         """Create a PermissionContext from a permission request."""
@@ -149,6 +153,7 @@ class ToolPermissionContext:
             tool_name=req.tool_name,
             input=req.input,
             auto_mode_unchecked=bool(req.auto_mode_unchecked),
+            non_blocking=bool(req.non_blocking),
         )
 
 

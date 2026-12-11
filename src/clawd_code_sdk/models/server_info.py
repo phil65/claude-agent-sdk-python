@@ -278,6 +278,9 @@ class ClaudeCodeServerInfo(ClaudeCodeBaseModel):
     plugins_applied: bool | None = None
     """Whether every plugin sent via initialize is loaded."""
 
+    settings_applied: bool | None = None
+    """Whether the settings sent via initialize are the ones the CLI took at launch."""
+
     sdk_mcp_manifests_parked: (
         dict[
             str,

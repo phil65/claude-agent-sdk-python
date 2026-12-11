@@ -865,10 +865,15 @@ class ClaudeSDKClient:
 
     async def update_settings(
         self,
-        source: Literal["localSettings", "userSettings"],
+        source: Literal["localSettings", "userSettings", "projectConfig"],
         settings: dict[str, Any],
     ) -> None:
-        """Persist settings to the local or user settings file."""
+        """Persist settings through the CLI's own writer.
+
+        ``localSettings`` takes ``outputStyle``, ``userSettings`` takes ``effortLevel``, and
+        ``projectConfig`` (the project's entry in ``~/.claude.json``) takes
+        ``hasClaudeMdExternalIncludesApproved`` (``"true"`` / ``"false"``). String values only.
+        """
         query = self._ensure_connected()
         request = SDKControlUpdateSettingsRequest(source=source, settings=settings)
         await query._send_control_request(request)
