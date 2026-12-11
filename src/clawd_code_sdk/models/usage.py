@@ -127,10 +127,9 @@ class Usage(BaseModel):
         self.cache_read_input_tokens = 0
 
     def to_otel(self, *, partial: bool = False) -> dict[str, int]:
-        """Extract usage metrics from a Claude usage object or dict.
+        """These usage counts as OpenTelemetry ``gen_ai.usage.*`` attributes.
 
         Args:
-            usage: A usage object or dict from the SDK.
             partial: If True, prefix attribute names with ``gen_ai.usage.partial.``
                 instead of ``gen_ai.usage.``. Used for chat spans where per-message
                 usage from the SDK is unreliable.

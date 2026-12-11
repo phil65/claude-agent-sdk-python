@@ -25,9 +25,18 @@ uv run pytest -m e2e tests/e2e
 # Codebase Structure
 
 - `src/clawd_code_sdk/` - Main package
-  - `client.py` - ClaudeSDKClient for interactive sessions
-  - `query.py` - One-shot query function
-  - `types.py` - Type definitions
+  - `client.py` - `ClaudeSDKClient` (sessions, control requests, `one_shot()`), `parse_message`
+  - `session.py` - `Session` / `SessionManager` (turn tracking over a client)
+  - `mcp_utils.py` - `@tool` and `create_sdk_mcp_server` (in-process MCP servers)
+  - `models/` - Pydantic models of the wire protocol (messages, control requests, options,
+    hooks, generated `settings.py`)
+  - `storage/` - Reading and replaying the CLI's JSONL transcripts (`ARCHITECTURE.md`)
   - `_internal/` - Internal implementation details
-    - `transport/subprocess_cli.py` - CLI subprocess management
-    - `message_parser.py` - Message parsing logic
+    - `query.py` - Control protocol, message reader, bounded message buffer
+    - `transport/subprocess_cli.py` - CLI subprocess (on `stdiorpc.StdioChannel`)
+    - `transport/subprocess_utils.py` - CLI discovery, options -> CLI flags, environment
+    - `sessions.py`, `session_mutations.py` - Listing and editing stored sessions
+    - `sdk_mcp_bridge.py`, `mcp_compat.py` - In-process MCP servers over mcp 1.x / 2.x
+
+Hooks: ruff, tombi and ty run on commit, pytest runs on push (pre-push hook; `prek install`
+sets up all hook types).

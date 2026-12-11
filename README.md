@@ -11,7 +11,7 @@ uv add clawd-code-sdk
 
 **Prerequisites:**
 
-- Python 3.13+
+- Python 3.14+
 
 ## Quick Start
 
