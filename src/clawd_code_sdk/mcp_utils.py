@@ -5,6 +5,10 @@ them to the CLI through mcp's own in-memory transport (see
 ``clawd_code_sdk._internal.sdk_mcp_bridge``), which works on mcp 1.x and 2.x.
 """
 
+# jsonschema (about 40 modules, 20 ms) only validates tool arguments in a call: import it
+# on first use (PEP 810; a no-op before Python 3.15).
+__lazy_modules__ = ["jsonschema"]
+
 from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING, Any, assert_never
