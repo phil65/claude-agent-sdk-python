@@ -33,6 +33,7 @@ from clawd_code_sdk.models import (
     JSONRPCErrorResponse,
     McpSdkServerConfigWithInstance,
     PermissionResultAllow,
+    PermissionResultDeny,
     SDKControlElicitationRequest,
     SDKControlMcpMessageRequest,
     SDKControlPermissionRequest,
@@ -521,6 +522,11 @@ class Query:
             result = await self.can_use_tool(req.tool_name, req.input, context)
         if isinstance(result, PermissionResultAllow) and result.updated_input is None:
             result.updated_input = req.input
+        if isinstance(result, PermissionResultDeny) and not result.message.strip():
+            # The CLI can put the message in an error tool result, and the API refuses
+            # one with empty content (upstream #1504).
+            message = f"Permission to use {req.tool_name} has been denied."
+            result = result.model_copy(update={"message": message})
         return result
 
     async def _handle_elicitation_request(

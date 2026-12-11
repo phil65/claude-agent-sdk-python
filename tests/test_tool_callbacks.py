@@ -132,6 +132,30 @@ class TestToolPermissionCallbacks:
         assert '"behavior":"deny"' in response
         assert '"message":"Security policy violation"' in response
 
+    @pytest.mark.parametrize("message", ["", "  \n"])
+    async def test_blank_deny_message_gets_a_default(self, message: str):
+        """The API refuses an error tool result with empty content (upstream #1504)."""
+        denial = PermissionResultDeny(message=message)
+
+        async def deny_callback(
+            tool_name: str, input_data: ToolInput | dict[str, Any], context: ToolPermissionContext
+        ) -> PermissionResultDeny:
+            return denial
+
+        transport = MockTransport()
+        query = Query(transport=transport, can_use_tool=deny_callback, hooks=None)
+        request_data = control_request_adapter.validate_python({
+            "subtype": "can_use_tool",
+            "tool_name": "Bash",
+            "input": {"command": "ls"},
+            "tool_use_id": "tu-blank",
+        })
+
+        await query._handle_control_request("test-blank", request_data)
+        response = json.loads(transport.written_messages[0])["response"]["response"]
+        assert response["message"] == "Permission to use Bash has been denied."
+        assert denial.message == message  # the caller's object is left alone
+
     async def test_permission_callback_input_modification(self):
         """Test callback that modifies tool input."""
 
