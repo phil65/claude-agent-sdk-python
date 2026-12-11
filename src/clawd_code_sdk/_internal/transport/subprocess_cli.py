@@ -233,10 +233,13 @@ class SubprocessCLITransport(Transport):
 
         # Transport.write() receives NDJSON strings (typically terminated with '\n'),
         # whereas StdioChannel.send_nowait() appends '\n' and replaces embedded CR/LF
-        # with spaces. Split lines so each JSON message is framed individually.
+        # with spaces. Split lines so each JSON message is framed individually: on '\n'
+        # only, as str.splitlines() also splits on U+2028/U+2029/U+0085, which JSON
+        # keeps unescaped inside strings.
         try:
-            for line in data.splitlines():
-                channel.send_nowait(line)
+            for line in data.split("\n"):
+                if line:
+                    channel.send_nowait(line)
         except ChannelClosedError as e:
             self._ready = False
             self._exit_error = CLIConnectionError(f"Failed to write to process stdin: {e}")
