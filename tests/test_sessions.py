@@ -21,6 +21,7 @@ from clawd_code_sdk._internal.sessions import (
     _extract_first_prompt_from_head,
     _extract_json_string_field,
     _extract_last_json_string_field,
+    _find_project_dir,
     _parse_session_info_from_lite,
     _read_session_lite,
     _sanitize_path,
@@ -2102,6 +2103,86 @@ class TestGetSubagentMessages:
         (subagents_dir / "agent-empty.jsonl").write_text("")
 
         assert get_subagent_messages(sid, "empty", directory=project_path) == []
+
+
+def _mkdir_long(path: Path) -> Path:
+    """Creates a directory with a 200+ char name (skips where the OS refuses long paths)."""
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as e:  # Windows without long path support
+        pytest.skip(f"long paths not supported here: {e}")
+    return path
+
+
+class TestLongPathProjectDir:
+    """Paths over 200 sanitized chars: a prefix match must record this path (upstream #1503)."""
+
+    LONG = "/" + "a" * 220
+
+    def _hash_mismatched_dir(self, config_dir: Path, project_path: str) -> Path:
+        """A project dir with the right 200-char prefix but another hash suffix."""
+        sanitized = _sanitize_path(project_path)
+        return _mkdir_long(config_dir / "projects" / f"{sanitized[:200]}-otherhash")
+
+    def test_prefix_match_with_recorded_path(self, claude_config_dir: Path):
+        path = self.LONG + "/one"
+        project_dir = self._hash_mismatched_dir(claude_config_dir, path)
+        _make_session_file(project_dir, cwd=path)
+        assert _find_project_dir(path) == project_dir
+
+    def test_prefix_match_of_another_project_is_refused(self, claude_config_dir: Path):
+        project_dir = self._hash_mismatched_dir(claude_config_dir, self.LONG + "/one")
+        _make_session_file(project_dir, cwd=self.LONG + "/one")
+        assert _find_project_dir(self.LONG + "/two") is None
+
+    def test_prefix_match_without_recorded_path_is_refused(self, claude_config_dir: Path):
+        path = self.LONG + "/one"
+        project_dir = self._hash_mismatched_dir(claude_config_dir, path)
+        _make_session_file(project_dir)
+        assert _find_project_dir(path) is None
+
+    def test_relocated_stamp_wins_over_first_cwd(self, claude_config_dir: Path):
+        path = self.LONG + "/moved"
+        project_dir = self._hash_mismatched_dir(claude_config_dir, path)
+        _, file_path = _make_session_file(project_dir, cwd=self.LONG + "/before")
+        with file_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "relocated", "relocatedCwd": path}) + "\n")
+        assert _find_project_dir(path) == project_dir
+        assert _find_project_dir(self.LONG + "/before") is None
+
+    def test_nested_cwd_in_a_tool_payload_does_not_count(self, claude_config_dir: Path):
+        path = self.LONG + "/one"
+        project_dir = self._hash_mismatched_dir(claude_config_dir, path)
+        sid = str(uuid.uuid4())
+        entry = {"type": "user", "message": {"content": [{"input": {"cwd": path}}]}}
+        (project_dir / f"{sid}.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        assert _find_project_dir(path) is None
+
+    def test_worktree_scan_finds_hash_mismatched_dirs(
+        self, claude_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        from clawd_code_sdk._internal import sessions as sessions_module
+
+        main = str(tmp_path / "repo")
+        Path(main).mkdir()
+        canonical = sessions_module._canonicalize_path(main)
+        worktree = self.LONG + "/wt"
+        monkeypatch.setattr(sessions_module, "_get_worktree_paths", lambda _: [canonical, worktree])
+        _make_session_file(_make_project_dir(claude_config_dir, canonical), cwd=canonical)
+        wt_dir = self._hash_mismatched_dir(claude_config_dir, worktree)
+        wt_sid, _ = _make_session_file(wt_dir, cwd=worktree)
+        other_name = _sanitize_path(self.LONG + "/x")[:200] + "-h2"
+        other_dir = _mkdir_long(claude_config_dir / "projects" / other_name)
+        _make_session_file(other_dir, cwd=self.LONG + "/x")  # same prefix, other project
+
+        sessions = list_sessions(directory=main)
+        assert len(sessions) == 2
+        assert wt_sid in {s.session_id for s in sessions}
+
+    def test_exact_match_needs_no_recorded_path(self, claude_config_dir: Path):
+        path = self.LONG + "/one"
+        project_dir = _mkdir_long(claude_config_dir / "projects" / _sanitize_path(path))
+        assert _find_project_dir(path) == project_dir
 
 
 if __name__ == "__main__":
