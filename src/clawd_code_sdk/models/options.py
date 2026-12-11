@@ -304,6 +304,20 @@ class ClaudeAgentOptions:
     - A ``ClaudeCodeSettings`` instance: serialized to JSON automatically.
     - ``None``: no explicit settings.
     """
+    settings_delivery: Literal["argv", "initialize"] = "argv"
+    """How inline ``settings`` (merged with ``sandbox``) reach Claude Code.
+
+    - ``"argv"`` (default): one ``--settings`` flag. Works with any Claude Code version, but
+      other users of the machine can read the command line, and settings can hold credentials
+      (``env``).
+    - ``"initialize"``: in the initialize request over stdin (the CLI is started with
+      ``--await-initialize --initialize-fields=settings``). Needs Claude Code 2.1.327 or newer;
+      connecting fails if the CLI does not confirm them (``settings_applied``). Don't also pass
+      ``--settings`` in ``extra_args``: the CLI refuses both.
+
+    A settings file path (without ``sandbox`` to merge) always goes on the command line, and a
+    launch with ``--sdk-url`` in ``extra_args`` always uses ``--settings``.
+    """
     setting_sources: list[SettingSource] | None = None
     """Sources to load filesystem settings from.
 
@@ -450,10 +464,34 @@ class ClaudeAgentOptions:
         """Build the CLI ``--settings`` value, merging sandbox if provided.
 
         Returns:
-            A JSON string, a file path, or None.
+            A JSON string, a file path, or None (also when the settings go in the
+            initialize request).
         """
         import anyenv
 
+        if self.initialize_settings() is not None:
+            return None
+        value = self._merged_settings()
+        return anyenv.dump_json(value) if isinstance(value, dict) else value
+
+    def initialize_settings(self) -> dict[str, Any] | None:
+        """The settings to send in the initialize request, or None to pass them as a flag."""
+        if self.settings_delivery != "initialize" or "sdk-url" in self.extra_args:
+            return None
+        value = self._merged_settings()
+        if isinstance(value, str):
+            if not value.lstrip().startswith("{"):
+                return None  # A settings file path: the CLI reads the file itself
+            value = self._load_settings_for_sandbox_merge(value)
+        return value or None
+
+    def _merged_settings(self) -> dict[str, Any] | str | None:
+        """``settings`` with ``sandbox`` merged in, or a value to pass through unchanged.
+
+        Returns:
+            A settings object, the ``settings`` string or path as given (no sandbox to
+            merge), or None.
+        """
         from clawd_code_sdk.models.settings import ClaudeCodeSettings as _Settings
 
         # Resolve settings to a dict (or pass through as file path)
@@ -473,7 +511,7 @@ class ClaudeAgentOptions:
         if self.sandbox is not None:
             settings_obj["sandbox"] = self.sandbox.model_dump(by_alias=True, exclude_none=True)
 
-        return anyenv.dump_json(settings_obj) if settings_obj else None
+        return settings_obj or None
 
     def _load_settings_for_sandbox_merge(self, value: str | Path) -> dict[str, Any]:
         """Load ``settings`` (inline JSON or a file) so sandbox can be merged into it.
@@ -536,7 +574,11 @@ class ClaudeAgentOptions:
 
     def reads_initialize_at_launch(self) -> bool:
         """Whether the CLI waits for the initialize request (``--await-initialize``)."""
-        return self.initialize_mcp_servers() is not None or self.initialize_plugins() is not None
+        return (
+            self.initialize_mcp_servers() is not None
+            or self.initialize_plugins() is not None
+            or self.initialize_settings() is not None
+        )
 
     def sdk_mcp_server_configs(self) -> dict[str, dict[str, Any]] | None:
         """Settings of the in-process MCP servers (timeout, tool policy), by server name."""

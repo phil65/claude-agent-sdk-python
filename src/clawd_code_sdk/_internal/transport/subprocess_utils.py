@@ -288,8 +288,11 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
         cmd.append(f"--setting-sources={','.join(options.setting_sources)}")
 
     if options.reads_initialize_at_launch():
-        # The CLI reads the initialize request (MCP servers, plugins) at launch
+        # The CLI reads the initialize request (MCP servers, plugins, settings) at launch
         cmd.append("--await-initialize")
+    if options.initialize_settings() is not None:
+        # Settings in the initialize request are read only when announced up front
+        cmd.append("--initialize-fields=settings")
 
     # Add plugin directories (unless they go in the initialize request)
     for plugin in options.plugins if options.initialize_plugins() is None else ():

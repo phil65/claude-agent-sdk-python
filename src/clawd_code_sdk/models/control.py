@@ -154,6 +154,10 @@ class SDKControlInitializeRequest(_ControlBase):
     )
     """Servers for Claude Code to run or connect to, as one ``--mcp-config`` item would hold
     them; read only at launch under ``--await-initialize`` (``mcp_servers_applied``)."""
+    settings: dict[str, Any] | None = None
+    """Inline settings, as ``--settings`` would take them (``settings_delivery="initialize"``);
+    read only at launch under ``--await-initialize --initialize-fields=settings``
+    (``settings_applied``)."""
     system_prompt: list[str] | None = Field(default=None, serialization_alias="systemPrompt")
     append_system_prompt: str | None = Field(default=None, serialization_alias="appendSystemPrompt")
     exclude_dynamic_sections: bool | None = Field(

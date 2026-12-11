@@ -287,6 +287,7 @@ class ClaudeSDKClient:
             sdk_mcp_server_manifests=manifests,
             plugins=(plugins := options.initialize_plugins()),
             mcp_servers=(mcp_servers := options.initialize_mcp_servers()),
+            settings=(settings := options.initialize_settings()),
             agent_progress_summaries=options.agent_progress_summaries,
             title=title,
             skills=options.skills,
@@ -307,6 +308,12 @@ class ClaudeSDKClient:
             raise CLIConnectionError(
                 "Claude Code did not take the MCP servers sent in the initialize request. "
                 'Update Claude Code (2.1.261 or newer) or set mcp_servers_delivery="argv".'
+            )
+        if settings is not None and info.settings_applied is not True:
+            # Absent on CLIs that predate the field: they never read `settings`
+            raise CLIConnectionError(
+                "Claude Code did not take the settings sent in the initialize request. "
+                'Update Claude Code (2.1.327 or newer) or set settings_delivery="argv".'
             )
         if plugins is not None and info.plugins_applied is not True:
             raise CLIConnectionError(
