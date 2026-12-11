@@ -535,6 +535,13 @@ def _replay_with_stream_events(
                     session_id=last_assistant.session_id, uuid=last_assistant.uuid
                 )
 
+            case ClaudeUserEntry() as entry if entry.is_tool_result:
+                # A tool result not right after its assistant group (an attachment or
+                # system entry came in between): still part of the current turn
+                turn_entries.append(entry)
+                yield _convert_user_entry(entry)
+                i += 1
+
             case ClaudeUserEntry() as entry:
                 # Non-tool-result user entry = new turn boundary
                 # (tool_result entries are consumed inside the assistant group above)
