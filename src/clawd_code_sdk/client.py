@@ -198,8 +198,9 @@ class ClaudeSDKClient:
         self._query: Query | None = None
         self._initialization_result: ClaudeCodeServerInfo | None = None
         self.session_usage: Usage = Usage()
-        self.session_state: SessionState = "idle"
         """Cumulative token usage across all queries in this session."""
+        self.session_state: SessionState = "idle"
+        """The CLI's session state: from the initialize answer, then ``session_state_changed``."""
         self.query_usage: Usage = Usage()
         """Token usage for the current/last query only (reset on each query() call)."""
         self.session_cost: float = 0.0
@@ -299,6 +300,13 @@ class ClaudeSDKClient:
         )
         response = await query._send_control_request(request, timeout=initialize_timeout)
         self._initialization_result = info = ClaudeCodeServerInfo.model_validate(response)
+        # A resume can start a run before any prompt: a tool call that a hook deferred
+        # (CLI 2.1.337+ answers initialize after starting it)
+        match info.session_state:
+            case "idle" | "running" | "requires_action" as state:
+                self.session_state = state
+        if info.resumes_deferred_tool and self.session_state == "idle":
+            self.session_state = "running"
         # CLIs that predate the field: checked on the first system/init message instead
         if info.claude_code_version is not None:
             check_claude_version(info.claude_code_version)

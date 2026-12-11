@@ -83,8 +83,10 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     ("version", "warning"),
     [
         ("2.1.332", None),
-        ("2.0.0", None),
+        ("2.1.261", None),
         ("10.0.0", None),
+        ("2.1.260", "unsupported"),
+        ("2.0.0", "unsupported"),
         ("1.9.99", "unsupported"),
         ("1.0.0 (Claude Code)", "unsupported"),
         (None, "Could not determine"),

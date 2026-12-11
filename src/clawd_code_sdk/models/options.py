@@ -247,6 +247,14 @@ class ClaudeAgentOptions:
     - ``None`` or ``NewSession()``: Start a fresh session.
     - ``"session-id"`` or ``ResumeSession(session_id="...")``: Resume by ID.
     - ``ContinueLatest()``: Continue the most recent conversation.
+    - ``FromPR(pr=...)``: Resume the sessions linked to a GitHub PR.
+
+    A resumed launch (any but a new session, also ``resume``, ``continue`` or ``from-pr``
+    in ``extra_args``) passes ``--await-initialize``: the CLI then reads the initialize
+    request, which registers the hooks, before it reruns a tool call that a ``PreToolUse``
+    hook deferred, so that call reaches the hooks, ``on_permission`` and in-process MCP
+    servers. Not with ``--sdk-url`` in ``extra_args``, which the CLI refuses together
+    with the flag.
     """
     # Limits
     max_turns: int | None = None
@@ -476,7 +484,7 @@ class ClaudeAgentOptions:
 
     def initialize_settings(self) -> dict[str, Any] | None:
         """The settings to send in the initialize request, or None to pass them as a flag."""
-        if self.settings_delivery != "initialize" or "sdk-url" in self.extra_args:
+        if self.settings_delivery != "initialize" or self.uses_sdk_url():
             return None
         value = self._merged_settings()
         if isinstance(value, str):
@@ -560,7 +568,7 @@ class ClaudeAgentOptions:
 
     def initialize_mcp_servers(self) -> dict[str, dict[str, Any]] | None:
         """The servers to send in the initialize request, or None to send none there."""
-        if self.mcp_servers_delivery != "initialize" or "sdk-url" in self.extra_args:
+        if self.mcp_servers_delivery != "initialize" or self.uses_sdk_url():
             return None
         if not isinstance(self.mcp_servers, dict):
             return None
@@ -573,15 +581,37 @@ class ClaudeAgentOptions:
 
     def initialize_plugins(self) -> list[dict[str, Any]] | None:
         """The plugins to send in the initialize request, or None to pass them as flags."""
-        if self.plugin_delivery != "initialize" or "sdk-url" in self.extra_args:
+        if self.plugin_delivery != "initialize" or self.uses_sdk_url():
             return None
         plugins = [p.model_dump(by_alias=True, exclude_none=True) for p in self.plugins]
         return plugins or None
 
+    def extra_arg_flags(self) -> set[str]:
+        """The flag names set in ``extra_args`` (a key can hold its value: ``sdk-url=<url>``)."""
+        return {key.partition("=")[0] for key in self.extra_args}
+
+    def uses_sdk_url(self) -> bool:
+        """Whether ``extra_args`` sets ``--sdk-url`` (that session can't read initialize first)."""
+        return "sdk-url" in self.extra_arg_flags()
+
+    def resumes_session(self) -> bool:
+        """Whether the launch resumes a session (``session`` or ``extra_args``)."""
+        return not isinstance(self.get_session(), NewSession) or bool(
+            self.extra_arg_flags() & {"resume", "continue", "from-pr"}
+        )
+
     def reads_initialize_at_launch(self) -> bool:
-        """Whether the CLI waits for the initialize request (``--await-initialize``)."""
+        """Whether the CLI waits for the initialize request (``--await-initialize``).
+
+        On a resume, so that a tool call a hook deferred, which the CLI reruns at once,
+        reaches the hooks registered by initialize (upstream 57b4e4b), and when MCP
+        servers, plugins or settings go in the initialize request. Never with ``--sdk-url``.
+        """
+        if self.uses_sdk_url():
+            return False
         return (
-            self.initialize_mcp_servers() is not None
+            self.resumes_session()
+            or self.initialize_mcp_servers() is not None
             or self.initialize_plugins() is not None
             or self.initialize_settings() is not None
         )

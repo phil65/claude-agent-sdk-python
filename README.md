@@ -12,6 +12,8 @@ uv add clawd-code-sdk
 **Prerequisites:**
 
 - Python 3.14+
+- Claude Code 2.1.261+ (`claude` on `PATH`, or `cli_path`); older versions get a warning at
+  connect, and a resumed session fails to start on them (`--await-initialize`)
 
 ## Quick Start
 
@@ -177,6 +179,11 @@ options = ClaudeAgentOptions(session="abc-123")
 # Continue most recent
 options = ClaudeAgentOptions(session=ContinueLatest())
 ```
+
+A resumed launch passes `--await-initialize`, so a tool call that a `PreToolUse` hook deferred,
+which Claude Code reruns right away on the resume, reaches the hooks, `on_permission` and
+in-process MCP servers. After `connect()`, `client.session_state` is `"running"` while that call
+runs; `receive_response()` follows it to its result and the `idle` state.
 
 ### Structured Output
 

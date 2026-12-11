@@ -37,7 +37,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MINIMUM_CLAUDE_CODE_VERSION = "2.0.0"
+MINIMUM_CLAUDE_CODE_VERSION = "2.1.261"
+"""Oldest supported CLI: ``--await-initialize``, passed on every resume, needs it."""
 
 
 def check_claude_version(version: str | None) -> None:
@@ -287,8 +288,9 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
         # settings) instead of being dropped (CLI defaults) (upstream #822).
         cmd.append(f"--setting-sources={','.join(options.setting_sources)}")
 
-    if options.reads_initialize_at_launch():
-        # The CLI reads the initialize request (MCP servers, plugins, settings) at launch
+    if awaits_initialize := options.reads_initialize_at_launch():
+        # The CLI reads the initialize request first: on a resume (hooks for a deferred tool
+        # call it reruns) and for MCP servers, plugins and settings sent in it
         cmd.append("--await-initialize")
     if options.initialize_settings() is not None:
         # Settings in the initialize request are read only when announced up front
@@ -306,6 +308,8 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
 
     # Add extra args for future CLI flags
     for flag, value in options.extra_args.items():
+        if awaits_initialize and flag == "await-initialize":
+            continue  # Passed above already
         if value is None:
             cmd.append(f"--{flag}")
         elif str(value).startswith("-"):

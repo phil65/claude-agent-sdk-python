@@ -58,9 +58,8 @@ Deliberately not taken from upstream (as of `c80cb8b`): trio support, `SessionSt
 the credential-store fix c80cb8b),
 `client_app` label derivation, `--system-prompt-file`.
 
-Open, owner's decision (as of `c80cb8b`): `--await-initialize` on resumed launches so a resumed
-deferred tool call reaches the hooks (57b4e4b), and merging the `sandbox` option into the
-`sandbox` block of `settings` key by key instead of replacing it (8411d8e).
+Open, owner's decision (as of `c80cb8b`): merging the `sandbox` option into the `sandbox` block
+of `settings` key by key instead of replacing it (8411d8e).
 
 Taken, but differently: unknown message types are skipped only in the client's receive loop
 (`parse_message` stays strict) and raise under `CLAWD_STRICT_MESSAGES`. The CLI version check reads
@@ -69,3 +68,8 @@ message). Fine-grained tool streaming (upstream reverted its default: it can 400
 Bedrock/Vertex 4.5 models) is `fine_grained_tool_streaming="auto"`: on for Anthropic's first-party
 API only, decided like the CLI's provider selection (`uses_first_party_api` in
 `subprocess_utils.py`). The `can_use_tool` shadowing warning (#1081) names `on_permission`.
+`--await-initialize` on resumed launches (57b4e4b) goes to every CLI, not only a bundled one
+(`reads_initialize_at_launch` in `models/options.py`; minimum Claude Code 2.1.261,
+`MINIMUM_CLAUDE_CODE_VERSION`); its second part (keep stdin open after an empty prompt stream
+while the CLI reruns a deferred call) has no counterpart: stdin stays open until `disconnect()`.
+The client takes `session_state` from the initialize answer instead.
