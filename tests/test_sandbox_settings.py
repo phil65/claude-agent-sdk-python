@@ -7,7 +7,7 @@ import pytest
 
 from clawd_code_sdk._errors import CLIConnectionError
 from clawd_code_sdk.models import ClaudeAgentOptions
-from clawd_code_sdk.models.settings import Sandbox
+from clawd_code_sdk.models.settings import ClaudeCodeSettings, Sandbox
 
 
 if TYPE_CHECKING:
@@ -59,3 +59,12 @@ def test_malformed_inline_json_raises_without_echoing_it() -> None:
 def test_settings_path_without_sandbox_is_passed_through(tmp_path: Path) -> None:
     options = ClaudeAgentOptions(settings=tmp_path / "missing.json")
     assert options.build_settings_value() == str(tmp_path / "missing.json")
+
+
+def test_settings_model_sends_only_the_fields_set() -> None:
+    """Schema defaults must not reach the flag layer, where they override settings files."""
+    settings = ClaudeCodeSettings.model_validate({"model": "opus"})
+    options = ClaudeAgentOptions(settings=settings, sandbox=Sandbox(enabled=True))
+    value = options.build_settings_value()
+    assert value is not None
+    assert json.loads(value) == {"model": "opus", "sandbox": {"enabled": True}}

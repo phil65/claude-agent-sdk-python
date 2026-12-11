@@ -497,7 +497,11 @@ class ClaudeAgentOptions:
         # Resolve settings to a dict (or pass through as file path)
         match self.settings:
             case _Settings() as model:
-                settings_obj = model.model_dump(by_alias=True, exclude_none=True)
+                # Only what the caller set: the schema's defaults would override the
+                # settings files, as --settings is the highest user-controlled layer
+                settings_obj = model.model_dump(
+                    by_alias=True, exclude_unset=True, exclude_none=True
+                )
             case str() | Path() as value if self.sandbox:
                 settings_obj = self._load_settings_for_sandbox_merge(value)
             case str() | Path() as path:  # No sandbox to merge, pass file path directly to CLI
@@ -509,7 +513,9 @@ class ClaudeAgentOptions:
 
         # Merge sandbox settings
         if self.sandbox is not None:
-            settings_obj["sandbox"] = self.sandbox.model_dump(by_alias=True, exclude_none=True)
+            settings_obj["sandbox"] = self.sandbox.model_dump(
+                by_alias=True, exclude_unset=True, exclude_none=True
+            )
 
         return settings_obj or None
 
