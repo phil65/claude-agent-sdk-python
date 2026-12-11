@@ -240,6 +240,43 @@ class TestSubprocessBuffering:
 
         anyio.run(_test)
 
+    def test_oversized_message_fails_while_the_cli_waits(self) -> None:
+        """An oversized frame raises at once, not when (if ever) the next frame comes.
+
+        E.g. a permission request too large to read: the CLI then waits for its answer.
+        """
+
+        async def _test() -> None:
+            code = (
+                "import sys, time\n"
+                'sys.stdout.write(\'{"type": "system", "subtype": "start"}\\n\')\n'
+                "sys.stdout.flush()\n"
+                "time.sleep(0.5)\n"
+                "sys.stdout.write('{\"data\": \"' + 'x' * 2000 + '\"}\\n')\n"
+                "sys.stdout.flush()\n"
+                "time.sleep(30)\n"
+            )
+            seen: list[dict[str, Any]] = []
+
+            async def consume() -> None:
+                async for message in transport.read_messages():
+                    seen.append(message)  # noqa: PERF401  (kept when it raises)
+
+            opts = ClaudeAgentOptions(cli_path=sys.executable, max_buffer_size=512)
+            transport = SubprocessCLITransport(options=opts)
+            with patch.object(
+                transport, "_build_command", return_value=[sys.executable, "-c", code]
+            ):
+                await transport.connect()
+                try:
+                    with anyio.fail_after(10), pytest.raises(CLIJSONDecodeError, match="exceeded"):
+                        await consume()
+                finally:
+                    await transport.close()
+            assert seen == [{"type": "system", "subtype": "start"}]
+
+        anyio.run(_test)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])

@@ -1,5 +1,7 @@
 """Subprocess transport implementation using Claude Code CLI."""
 
+import asyncio
+from collections import deque
 import json
 import logging
 from pathlib import Path
@@ -60,6 +62,8 @@ class SubprocessCLITransport(Transport):
         self._ready = False
         self._exit_error: Exception | None = None  # Track process exit errors
         self._read_error: Exception | None = None  # Track frame-limit / framing errors
+        self._read_failed = asyncio.Event()
+        """Set with ``_read_error``: wakes a reader waiting for a frame that won't come."""
         self._max_buffer_size = self._options.max_buffer_size or _DEFAULT_MAX_BUFFER_SIZE
 
     def is_ready(self) -> bool:
@@ -152,6 +156,8 @@ class SubprocessCLITransport(Transport):
                     f"JSON message exceeded max_buffer_size={self._max_buffer_size}b",
                     ValueError(f"Frame exceeded max_buffer_size={self._max_buffer_size}"),
                 )
+                # The CLI may now wait (e.g. for the answer to the dropped request)
+                self._read_failed.set()
             elif reason == "invalid_utf8":
                 logger.debug("Skipping invalid UTF-8 line from CLI stdout")
 
@@ -172,6 +178,7 @@ class SubprocessCLITransport(Transport):
             )
             self._ready = True
             self._read_error = None
+            self._read_failed.clear()
         except OSError as e:
             # Check if the error comes from a missing working directory (POSIX ENOENT or
             # Windows ERROR_DIRECTORY=267) before mapping FileNotFoundError to CLINotFoundError.
@@ -213,6 +220,7 @@ class SubprocessCLITransport(Transport):
             self._channel = None
             self._exit_error = None
             self._read_error = None
+            self._read_failed.clear()
 
     async def write(self, data: str) -> None:
         """Write raw data to the transport."""
@@ -250,16 +258,42 @@ class SubprocessCLITransport(Transport):
         if self._channel is not None:
             self._channel.end_input()
 
+    async def _recv_batch(self, channel: StdioChannel) -> list[bytes]:
+        """The next frames (``[]`` at the end of stdout).
+
+        Raises the read error (an oversized message) as soon as it happens: the frame was
+        dropped, and the CLI may wait for an answer to it, so no later frame may come.
+        """
+        if self._read_error is not None:
+            raise self._read_error
+        batch = asyncio.ensure_future(channel.recv_batch())
+        failed = asyncio.ensure_future(self._read_failed.wait())
+        try:
+            await asyncio.wait((batch, failed), return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in (batch, failed):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(batch, failed, return_exceptions=True)
+        if self._read_error is not None:
+            raise self._read_error
+        return [] if batch.cancelled() else batch.result()  # cancelled: closed meanwhile
+
     async def read_messages(self) -> AsyncIterator[dict[str, Any]]:
         """Read and parse messages from the transport."""
         channel = self._channel
         if channel is None:
             raise CLIConnectionError("Not connected")
 
+        frames: deque[bytes] = deque()
+
+        async def next_frame() -> bytes | None:
+            if not frames:
+                frames.extend(await self._recv_batch(channel))
+            return frames.popleft() if frames else None
+
         try:
-            while (raw_frame := await channel.recv()) is not None:
-                if self._read_error is not None:
-                    raise self._read_error
+            while (raw_frame := await next_frame()) is not None:
                 if not raw_frame.startswith(b"{"):
                     logger.debug(
                         "Skipping non-JSON line from CLI stdout: %s",
@@ -270,7 +304,7 @@ class SubprocessCLITransport(Transport):
                     data = anyenv.load_json(raw_frame, return_type=dict)
                 except anyenv.JsonLoadError as e:
                     text = raw_frame.decode("utf-8", errors="replace")
-                    if _is_truncated_json(text) and await channel.recv() is None:
+                    if _is_truncated_json(text) and await next_frame() is None:
                         logger.debug(
                             "Dropping truncated JSON at end of CLI stdout: %s",
                             text[:200],
