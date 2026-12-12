@@ -1,0 +1,57 @@
+#:schema https://raw.githubusercontent.com/phil65/repodeck/main/schema/repodeck.schema.json
+schema_version = 1
+
+[[watch]]
+name = "Claude Code CLI"
+type = "github-release"
+repo = "anthropics/claude-code"
+prefix = "v"
+pin_regex = { file = "src/clawd_code_sdk/__init__.py", pattern = '__cli_version__ = "([^"]+)"' }
+url = "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+code = ["src/clawd_code_sdk/_internal/transport/", "src/clawd_code_sdk/_internal/query.py", "src/clawd_code_sdk/client.py"]
+playbook = "AGENTS.md"
+
+[[watch]]
+name = "Claude Agent SDK TypeScript types"
+type = "npm"
+package = "@anthropic-ai/claude-agent-sdk"
+pin_json = "reference/VERSION.json#version"
+code = ["reference/sdk.d.ts", "reference/sdk-tools.d.ts", "src/clawd_code_sdk/models/"]
+
+[[watch]]
+name = "Claude Code settings JSON schema"
+type = "http-schema"
+url = "https://json.schemastore.org/claude-code-settings.json"
+format = "json-schema"
+pin_sha256 = "1aac9d6e2b36"
+code = ["src/clawd_code_sdk/models/settings.py"]
+
+[[watch]]
+name = "Upstream Python SDK (claude-agent-sdk-python)"
+type = "github-commits"
+repo = "anthropics/claude-agent-sdk-python"
+branch = "main"
+pin = "c80cb8b"
+code = ["src/clawd_code_sdk/_internal/", "src/clawd_code_sdk/models/"]
+
+[[tasks]]
+id = "upstream-since"
+name = "Check upstream claude-agent-sdk-python commits"
+kind = "check"
+watch = "Upstream Python SDK (claude-agent-sdk-python)"
+cmd = "bash scripts/upstream_since.sh"
+
+[[tasks]]
+id = "diff-sdk-reference"
+name = "Diff TypeScript SDK reference types"
+kind = "check"
+watch = "Claude Agent SDK TypeScript types"
+cmd = "uv run python scripts/diff_sdk_reference.py --git-rev HEAD"
+
+[[tasks]]
+id = "sync-cli"
+name = "Update clawd-code-sdk for latest Claude Code CLI"
+kind = "sync"
+watch = "Claude Code CLI"
+playbook = "AGENTS.md"
+prompt = "Review the Claude Code CHANGELOG and updated @anthropic-ai/claude-agent-sdk types, run scripts/update_cli_version.py and scripts/update_sdk_reference.py, model any new message/control types, run pytest with CLAWD_STRICT_MESSAGES=1, and update AGENTS.md."
