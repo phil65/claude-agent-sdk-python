@@ -470,6 +470,11 @@ class ReadFileInfo(TypedDict):
     # """Whether the result was truncated due to the maximum token limit."""
     truncatedByTokenCap: NotRequired[bool]
     """True when a whole-file read was auto-paginated because it exceeded the token cap."""
+    notText: NotRequired[Literal["utf16be", "utf32le", "not_utf8", "nul", "utf16le_odd_length"]]
+    """Set when Edit and Write would refuse the file, with the reason.
+
+    Never set for files of 10 MB or more, which Read does not check.
+    """
 
 
 class ReadTextOutput(TypedDict):
@@ -509,11 +514,21 @@ class ReadImageOutput(TypedDict):
     file: ReadImageFileInfo
 
 
+class ReadNotebookPart(TypedDict):
+    """Which cells a partial notebook read returned."""
+
+    firstCell: int
+    """Number of the first returned cell, counted from 1."""
+    totalCells: int
+
+
 class ReadNotebookFileInfo(TypedDict):
     """Nested file info for notebook reads."""
 
     filePath: str
     cells: list[Any]
+    part: NotRequired[ReadNotebookPart]
+    """Set when ``cells`` holds only some of the notebook."""
 
 
 class ReadNotebookOutput(TypedDict):
@@ -1766,6 +1781,9 @@ class MonitorOutput(TypedDict):
     keptInSandboxByCheck: NotRequired[bool]
     """True when the command ran in the sandbox only because its permission check relied on
     the sandbox; the settings would otherwise have exempted it."""
+    endsWithFinalResponse: NotRequired[Literal[True]]
+    """True when the monitor is stopped at its caller's final response (a synchronous
+    subagent's), so no event can follow that."""
 
 
 class ProposeSkillsOutput(TypedDict):

@@ -318,6 +318,7 @@ export declare type CanUseTool = (toolName: string, input: Record<string, unknow
      * prompt on its decline option and offer no one-key approve shortcut.
      */
     defaultToNo?: boolean;
+
     /**
      * Auto mode's safety check did not run for this call. Show it to a person.
      * An allow covers this call only. See `Options.askWhenAutoModeCannotCheck`.
@@ -2425,8 +2426,8 @@ export declare type Options = {
      * it. A value this option sets replaces the value at the same path, and a
      * value it does not set is kept, with three exceptions: a
      * `filesystem.disabled: true` is dropped when this option sets `filesystem`,
-     * a `credentials.files` deny entry or `credentials.preset: 'standard'`, since
-     * it would switch those off; a
+     * a `credentials.files` entry or `credentials.preset: 'standard'`, since
+     * it can switch those off, unless this option sets it too; a
      * `filesystem.allowRead` entry is dropped when it is at or inside a path in this
      * option's `filesystem.denyRead`, unless this option sets `allowRead`; and a
      * `network.httpProxyPort` or `network.socksProxyPort` is dropped when this
@@ -3314,6 +3315,7 @@ declare const PublishedSandboxSettingsSchema: () => z.ZodObject<{
     ignoreViolations: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString>>>;
     enableWeakerNestedSandbox: z.ZodOptional<z.ZodBoolean>;
     allowNestedUserNamespaces: z.ZodOptional<z.ZodBoolean>;
+    allowNewRepositories: z.ZodOptional<z.ZodBoolean>;
     enableWeakerNetworkIsolation: z.ZodOptional<z.ZodBoolean>;
     allowAppleEvents: z.ZodOptional<z.ZodBoolean>;
     excludedCommands: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -3741,10 +3743,10 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
      */
     setMcpServers(servers: Record<string, McpServerConfig>): Promise<McpSetServersResult>;
     /**
-     * Stream input messages to the query.
-     * Used internally for multi-turn conversations.
+     * Stream user messages to the query.
      *
-     * @param stream - Async iterable of user messages to send
+     * @param stream - Async iterable of {@link SDKUserMessage} items to send
+     * @throws a TypeError when an item is a control message. Earlier items are still sent.
      */
     streamInput(stream: AsyncIterable<SDKUserMessage>): Promise<void>;
     /**
@@ -3778,6 +3780,7 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
     close(): void;
 }
 
+/** A control message in a `prompt` stream, such as a `control_request`, ends the query with a TypeError. An `update_environment_variables` item is skipped, with a process warning. */
 export declare function query(_params: {
     prompt: string | AsyncIterable<SDKUserMessage>;
     options?: Options;
@@ -4979,6 +4982,7 @@ export declare type SDKControlGetUsageResponse = {
             utilization_precise?: number | null;
             resets_at: string | null;
         }[];
+
         extra_usage?: {
             is_enabled: boolean;
             monthly_limit: number | null;
@@ -6890,6 +6894,7 @@ export declare type SDKResultSuccess = {
      * User-initiated sends still waiting in the command queue or, in a hosted remote session (CLAUDE_CODE_REMOTE), held back before they reach it, when this result was produced. Greater than 0 means at least one more user turn (and result) follows without further input, barring cancellation; 0 means none is pending, or the session is ending (end_session or a shutdown latched mid-turn discards the backlog). Queued sends may coalesce into fewer turns, so this counts pending sends, not remaining results. System-generated queue entries are not counted. Absent on fatal startup results and on surfaces without a command queue.
      */
     queued_turn_count?: number;
+
     structured_output?: unknown;
     deferred_tool_use?: SDKDeferredToolUse;
     terminal_reason?: TerminalReason;
@@ -10269,6 +10274,10 @@ export declare interface Settings {
          * Linux/WSL only: Let sandboxed commands create user namespaces of their own, which the sandbox refuses by default. Needed by tools that sandbox themselves that way, such as Chromium's and Electron's sandbox, a nested bubblewrap, and `unshare`. **Removes code-execution isolation** — in any folder a hostile command may write, it can then bypass filesystem.denyWrite, filesystem.denyRead, credentials.files entries and the paths the sandbox always write-protects (such as .claude/settings.json, git hooks and git config), and so plant code that later runs outside the sandbox; while autoAllowBashIfSandboxed is on, the command that plants it needs no approval. Default: false. Only honored from user, managed/policy, or CLI (--settings) settings — true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies).
          */
         allowNestedUserNamespaces?: boolean;
+        /**
+         * macOS only: Let sandboxed commands clone or create a git repository in a new folder, in the working directory or one folder down. Folders whose name begins with a dot are not covered. The sandbox otherwise stops them, because it keeps git hooks and git config there read-only. Linux and WSL do not need this. Repositories that are already there, at most two folders down, stay protected, and sandboxed commands cannot move them, or folders in .claude. **Reduces security**: git hooks and config in deeper folders, and files such as .mcp.json and .vscode in folders with no repository, are protected less well. Default: false. Only honored from user, managed/policy, or CLI (--settings) settings. Project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
+         */
+        allowNewRepositories?: boolean;
         /**
          * macOS only: Allow access to com.apple.trustd.agent in the sandbox. Needed for Go-based CLI tools (gh, gcloud, terraform, etc.) to verify TLS certificates when using httpProxyPort with a MITM proxy and custom CA. **Reduces security** — opens a potential data exfiltration vector through the trustd service. Default: false. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies).
          */
