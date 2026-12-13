@@ -1,4 +1,4 @@
-Spec versions this SDK targets (Claude Code CLI, TS SDK types, settings schema): see `AGENTS.md`.
+@AGENTS.md
 
 # Workflow
 
