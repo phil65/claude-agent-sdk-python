@@ -362,6 +362,10 @@ def fork_session(
                 "messageUuid": original["uuid"],
             },
         }
+        if isinstance(meta := original.get("compactMetadata"), dict):
+            forked["compactMetadata"] = _remap_compact_metadata(
+                meta, uuid_mapping, fork_end=up_to_message_id
+            )
         # Remove fields that would leak state from the source session
         for key in ("teamName", "agentName", "slug", "sourceToolAssistantUUID"):
             forked.pop(key, None)
@@ -421,6 +425,32 @@ def fork_session(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _remap_compact_metadata(
+    meta: dict[str, Any], new_uuids: dict[str, str], *, fork_end: str | None
+) -> dict[str, Any]:
+    """Point a compaction's lists of kept messages at the fork's UUIDs.
+
+    On resume, the CLI puts the kept messages after their anchor (normally the summary). A
+    fork cut at or before the anchor has no place for them, so its list is left unchanged:
+    the CLI skips a list whose UUIDs it can't find.
+    """
+
+    def remap(value: Any) -> Any:
+        if isinstance(value, list):
+            return [remap(item) for item in value]
+        return new_uuids.get(value, value) if isinstance(value, str) else value
+
+    remapped = dict(meta)
+    for key in ("preservedMessages", "preservedSegment"):
+        kept = meta.get(key)
+        if not isinstance(kept, dict):
+            continue
+        anchor = kept.get("anchorUuid")
+        if isinstance(anchor, str) and anchor in new_uuids and anchor != fork_end:
+            remapped[key] = {field: remap(value) for field, value in kept.items()}
+    return remapped
 
 
 def _find_session_file(session_id: str, directory: str | None) -> Path | None:
@@ -485,7 +515,9 @@ def _parse_fork_transcript(
     transcript: list[dict[str, Any]] = []
     content_replacements: list[Any] = []
 
-    for line in content.decode("utf-8", errors="replace").splitlines():
+    # Not splitlines(): it also splits at U+2028, U+2029 and U+0085, which can stand
+    # unescaped inside a message.
+    for line in content.decode("utf-8", errors="replace").split("\n"):
         stripped = line.strip()
         if not stripped:
             continue

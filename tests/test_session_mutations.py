@@ -625,6 +625,75 @@ class TestForkSession:
         # Should have 2 messages (1 user + 1 assistant from first turn)
         assert len(fork_msgs) == 2
 
+    @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085"])
+    def test_fork_keeps_messages_with_line_separators(
+        self, claude_config_dir: Path, tmp_path: Path, separator: str
+    ):
+        """Only a newline ends a JSONL line (upstream ad9a695)."""
+        project_path = str(tmp_path / "proj")
+        Path(project_path).mkdir(parents=True)
+        project_dir = _make_project_dir(claude_config_dir, os.path.realpath(project_path))
+        sid, path, _ = _make_transcript_session(project_dir)
+        text = path.read_text(encoding="utf-8").replace("Turn 1 question", f"a{separator}b")
+        path.write_text(text, encoding="utf-8")
+
+        result = fork_session(sid, directory=project_path)
+        messages = get_session_messages(result.session_id, directory=project_path)
+        assert len(messages) == 4
+
+    @pytest.mark.parametrize("cut_at_summary", [False, True])
+    def test_fork_remaps_kept_messages_of_a_compaction(
+        self, claude_config_dir: Path, tmp_path: Path, cut_at_summary: bool
+    ):
+        """The lists of kept messages follow the new UUIDs (upstream 9f55f01)."""
+        project_path = str(tmp_path / "proj")
+        Path(project_path).mkdir(parents=True)
+        project_dir = _make_project_dir(claude_config_dir, os.path.realpath(project_path))
+        sid, path, uuids = _make_transcript_session(project_dir)
+        boundary, summary = str(uuid.uuid4()), str(uuid.uuid4())
+        kept = {"anchorUuid": summary, "uuids": uuids[2:]}
+        segment = {"anchorUuid": summary, "headUuid": uuids[2], "tailUuid": uuids[3]}
+        metadata = {"trigger": "auto", "preservedMessages": kept, "preservedSegment": segment}
+        entries = [
+            {
+                "type": "system",
+                "subtype": "compact_boundary",
+                "uuid": boundary,
+                "parentUuid": None,
+                "compactMetadata": metadata,
+            },
+            {
+                "type": "user",
+                "uuid": summary,
+                "parentUuid": boundary,
+                "message": {"role": "user", "content": "Summary"},
+            },
+        ]
+        with path.open("a", encoding="utf-8") as file:
+            file.writelines(json.dumps(entry) + "\n" for entry in entries)
+
+        cut = summary if cut_at_summary else None
+        result = fork_session(sid, directory=project_path, up_to_message_id=cut)
+        fork_path = project_dir / f"{result.session_id}.jsonl"
+        forked = [json.loads(line) for line in fork_path.read_text(encoding="utf-8").splitlines()]
+        new = {e["forkedFrom"]["messageUuid"]: e["uuid"] for e in forked if "forkedFrom" in e}
+        [compaction] = [e for e in forked if e.get("subtype") == "compact_boundary"]
+        if cut_at_summary:  # No place for the kept messages: left as it was
+            assert compaction["compactMetadata"] == metadata
+            return
+        assert compaction["compactMetadata"] == {
+            "trigger": "auto",
+            "preservedMessages": {
+                "anchorUuid": new[summary],
+                "uuids": [new[uuids[2]], new[uuids[3]]],
+            },
+            "preservedSegment": {
+                "anchorUuid": new[summary],
+                "headUuid": new[uuids[2]],
+                "tailUuid": new[uuids[3]],
+            },
+        }
+
     def test_fork_up_to_message_id_not_found_raises(self, claude_config_dir: Path, tmp_path: Path):
         project_path = str(tmp_path / "proj")
         Path(project_path).mkdir(parents=True)
