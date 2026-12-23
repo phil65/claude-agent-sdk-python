@@ -215,3 +215,13 @@ class ClaudeCodeBaseModel(BaseModel):
         defer_build=True,
         use_attribute_docstrings=True,
     )
+
+
+class WireNameModel(ClaudeCodeBaseModel):
+    """Base for models whose fields have their JSON name, or an explicit alias.
+
+    The generated settings models: most keys are camelCase, but not all (``soft_deny``), so an
+    alias must not be made up.
+    """
+
+    model_config = ConfigDict(alias_generator=None)

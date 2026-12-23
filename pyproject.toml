@@ -57,6 +57,7 @@ dev = [
   "devtools",
   "duty",
   "fastmcp>=4.2.8",
+  "oxmodel>=0.3.0",  # scripts/generate_settings_models.py
   "pyreadline3",
   "pytest",
   "pytest-asyncio>=1.5.0",
@@ -145,7 +146,9 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["docs", "examples"]
+extend-exclude = ["docs", "examples", "src/clawd_code_sdk/models/settings.py"]
+# Also honour the excludes for paths passed explicitly (pre-commit hooks).
+force-exclude = true
 target-version = "py314"
 
 [tool.ruff.lint]
@@ -295,7 +298,6 @@ max-complexity = 15
 "scripts/*" = ["INP001", "PLR2004", "ANN"]
 "*tests/*" = ["D100", "PLR2004", "ANN"]  # tests need not be fully annotated
 "duties.py" = ["ANN"]  # tooling, not package code
-"src/clawd_code_sdk/models/settings.py" = ["ALL"]
 "docs/examples/**/*.py" = [
   "TC001",
 ]  # Examples don't need TYPE_CHECKING imports

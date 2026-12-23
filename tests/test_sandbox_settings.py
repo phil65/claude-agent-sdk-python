@@ -68,3 +68,12 @@ def test_settings_model_sends_only_the_fields_set() -> None:
     value = options.build_settings_value()
     assert value is not None
     assert json.loads(value) == {"model": "opus", "sandbox": {"enabled": True}}
+
+
+def test_settings_keep_their_json_names() -> None:
+    """Not every key is camelCase, and environment variables may be ones the schema doesn't list."""
+    data = {"autoMode": {"soft_deny": ["$defaults"]}, "env": {"MY_VAR": "1"}, "fastMode": True}
+    options = ClaudeAgentOptions(settings=ClaudeCodeSettings.model_validate(data))
+    value = options.build_settings_value()
+    assert value is not None
+    assert json.loads(value) == data

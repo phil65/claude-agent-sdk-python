@@ -401,9 +401,9 @@ from .permissions import (
 )
 from .settings import (
     ClaudeCodeSettings,
-    Filesystem,
+    SandboxFilesystem,
     Hooks,
-    Network,
+    SandboxNetwork,
     Permissions,
     Sandbox,
 )
@@ -621,7 +621,6 @@ __all__ = [
     "FileReadInput",
     "FileWriteInput",
     "FilesPersistedSystemMessage",
-    "Filesystem",
     "FromPR",
     "GetSettingsResponse",
     "GitDiff",
@@ -695,7 +694,6 @@ __all__ = [
     "ModelRefusalNoFallbackMessage",
     "ModelScopedUsageWindow",
     "ModelUsage",
-    "Network",
     "NewSession",
     "NotebookEditInput",
     "NotebookEditOutput",
@@ -833,6 +831,8 @@ __all__ = [
     "SDKSessionInfo",
     "SDKUsageReport",
     "Sandbox",
+    "SandboxFilesystem",
+    "SandboxNetwork",
     "SdkBeta",
     "SdkPluginConfig",
     "ServerContentBlock",

@@ -20,9 +20,9 @@ from clawd_code_sdk.models import (
     McpSdkServerConfigWithInstance,
     McpSSEServerConfig,
     McpStdioServerConfig,
-    Network,
     Permissions,
     Sandbox,
+    SandboxNetwork,
 )
 
 
@@ -329,7 +329,7 @@ class TestSubprocessCLITransport:
         sandbox = Sandbox(  # pyright: ignore[reportCallIssue]
             enabled=True,
             auto_allow_bash_if_sandboxed=True,
-            network=Network(  # pyright: ignore[reportCallIssue]
+            network=SandboxNetwork(  # pyright: ignore[reportCallIssue]
                 allow_local_binding=True,
                 allow_unix_sockets=["/var/run/docker.sock"],
             ),
@@ -397,7 +397,7 @@ class TestSubprocessCLITransport:
         """Test sandbox with full network configuration."""
         sandbox = Sandbox(  # pyright: ignore[reportCallIssue]
             enabled=True,
-            network=Network(  # pyright: ignore[reportCallIssue]
+            network=SandboxNetwork(  # pyright: ignore[reportCallIssue]
                 allow_unix_sockets=["/tmp/ssh-agent.sock"],
                 allow_all_unix_sockets=False,
                 allow_local_binding=True,
