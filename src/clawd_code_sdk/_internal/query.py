@@ -661,8 +661,8 @@ class Query:
                 task.cancel()
             if self._read_task is not None and not self._read_task.done():
                 self._read_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await self._read_task
+                # Not `await self._read_task`: its cancellation would look like our own.
+                await asyncio.wait({self._read_task})
             self._read_task = None
 
             for bridge in self._sdk_mcp_bridges.values():

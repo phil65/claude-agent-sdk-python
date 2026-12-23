@@ -172,3 +172,33 @@ async def test_cancelled_query_close_still_stops_the_cli(tmp_path: Path) -> None
     assert channel.returncode is not None
     assert transport._channel is None
     assert await query._messages.get() is None  # a waiting reader ends
+
+
+@posix_only
+async def test_query_close_keeps_its_own_cancellation(tmp_path: Path) -> None:
+    """A close cancelled while the reader winds down stops the CLI and stays cancelled."""
+    options = ClaudeAgentOptions(cli_path=_fake_cli(tmp_path))
+    transport = SubprocessCLITransport(options=options)
+    await transport.connect()
+    channel = transport._channel
+    assert channel is not None
+    query = Query(transport)
+    winding_down, finish = asyncio.Event(), asyncio.Event()
+
+    async def slow_reader() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            winding_down.set()
+            await finish.wait()
+
+    query._read_task = reader = asyncio.create_task(slow_reader())
+    await asyncio.sleep(0)
+    closing = asyncio.create_task(query.close())
+    await winding_down.wait()
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    assert channel.returncode is not None
+    finish.set()
+    await asyncio.wait({reader})
