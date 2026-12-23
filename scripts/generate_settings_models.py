@@ -79,7 +79,10 @@ def main() -> None:
         print(f"Warning: {warning}")
     # `Sandbox` instead of `ClaudeCodeSettingsSandbox`
     code = re.sub(r"\bClaudeCodeSettings(?=[A-Z])", "", generated.code)
-    OUTPUT_FILE.write_text(code)
+    names = re.findall(r"^(?:class|type) (\w+)", code, re.MULTILINE)
+    if twice := sorted({name for name in names if names.count(name) > 1}):
+        raise SystemExit(f"Names that are taken without the prefix: {', '.join(twice)}")
+    OUTPUT_FILE.write_text(code, encoding="utf-8")
 
 
 if __name__ == "__main__":
