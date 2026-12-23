@@ -319,6 +319,8 @@ export declare type CanUseTool = (toolName: string, input: Record<string, unknow
      */
     defaultToNo?: boolean;
 
+
+
     /**
      * Auto mode's safety check did not run for this call. Show it to a person.
      * An allow covers this call only. See `Options.askWhenAutoModeCannotCheck`.
@@ -329,6 +331,7 @@ export declare type CanUseTool = (toolName: string, input: Record<string, unknow
      * grants more than this ask's action, or a plugin started this call.
      */
     suppressAlwaysAllowRule?: boolean;
+
 
 
 
@@ -463,6 +466,7 @@ declare type ControlErrorResponse = {
 
 
 
+
     /**
      * can_use_tool requests this CLI process has issued and not yet resolved, so a client joining an already-initialized session learns about in-flight prompts. Always present (possibly empty) on a success `initialize` response from Claude Code v2.1.268 or later; earlier versions could omit it, so treat absence as an older CLI rather than as "nothing pending". A prompt inherited from a previous worker of the same session can remain answerable without appearing here and without a control_cancel_request; session_state "requires_action" on the same reply signals one the CLI is holding, but not every inherited prompt is signalled.
      */
@@ -503,6 +507,30 @@ declare type ControlResponse = {
      */
     pending_elicitation_requests?: SDKControlRequest[];
 };
+
+/**
+ * Copies subagents from a session to its fork, each named by its transcript's
+ * path: those in `agentIds`, those that the fork's transcript launched, and
+ * those that they launched. The caller's `createFile` writes each file.
+ *
+ * @alpha
+ */
+export declare function copySubagentsForFork(_options: {
+    sourceFile: string;
+    forkFile: string;
+    agentIds: readonly string[];
+    createFile: (folder: string, name: string, content: string) => Promise<void>;
+    warn: (message: string) => void;
+}): Promise<void>;
+
+/**
+ * Copies the bytes of a session's transcript into the transcript of a fork, and
+ * ends `destination`. Unlike {@link forkSession}, messages keep their UUIDs and
+ * the caller opens both files.
+ *
+ * @alpha
+ */
+export declare function copyTranscriptForFork(_source: AsyncIterable<Uint8Array>, _destination: Writable, _options?: ForkCopyOptions): Promise<ForkCopyResult>;
 
 declare namespace coreTypes {
     export {
@@ -866,6 +894,33 @@ export declare type ElicitationResultHookSpecificOutput = {
     content?: Record<string, unknown>;
 };
 
+/**
+ * One request. Who sends it adds the host, the credential and the time limit.
+ * @alpha
+ */
+export declare type EnvironmentCall = {
+    method: 'GET' | 'POST' | 'DELETE';
+    path: string;
+    body?: unknown;
+};
+
+/**
+ * Each throws on an id that could not stand in a URL.
+ * @alpha
+ */
+export declare type EnvironmentCalls = {
+    register(body: unknown): EnvironmentCall;
+    deregister(environmentId: string): EnvironmentCall;
+    markOffline(environmentId: string): EnvironmentCall;
+    pollForWork(environmentId: string): EnvironmentCall;
+    acknowledgeWork(environmentId: string, workId: string): EnvironmentCall;
+    stopWork(environmentId: string, workId: string, force: boolean): EnvironmentCall;
+    reconnectSession(environmentId: string, sessionId: string): EnvironmentCall;
+    refuseToolHost(sessionId: string, workId: string, code: string): EnvironmentCall;
+    pollHostRequests(environmentId: string): EnvironmentCall;
+    answerHostRequest(environmentId: string, requestId: string, answer: unknown): EnvironmentCall;
+};
+
 export declare const EXIT_REASONS: readonly ['clear', 'resume', 'logout', 'prompt_input_exit', 'other'];
 
 export declare type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other';
@@ -902,6 +957,31 @@ export declare type FileChangedHookSpecificOutput = {
 export declare function filterEscalatingDefaultMode(_resolved: ResolvedSettings): Settings;
 
 /**
+ * What a registration says of the folder. Where an offer is unknown or undefined, a reused environment keeps its own.
+ * @alpha
+ */
+export declare type FolderOffer = {
+    /** The registration names an environment of an earlier one. */
+    isReused: boolean;
+    /** `blocker` says why the folder is not offered. */
+    toolHost: {
+        kind: 'advertise';
+        advert: {
+            cliVersion: string;
+            platform: string;
+        };
+    } | {
+        kind: 'withdraw';
+        blocker?: string;
+    } | {
+        kind: 'unknown';
+    };
+    /** The folder takes tool calls, but no session starts in it. */
+    isToolHostOnly?: boolean;
+    directoryBrowse: boolean | undefined;
+};
+
+/**
  * Fold a batch of appended entries into the running summary for `key`.
  *
  * Stores call this from inside `append()` to keep a {@link SessionSummaryEntry}
@@ -923,6 +1003,35 @@ export declare function filterEscalatingDefaultMode(_resolved: ResolvedSettings)
 export declare function foldSessionSummary(prev: SessionSummaryEntry | undefined, key: SessionKey, entries: SessionStoreEntry[], options?: {
     mtime?: number;
 }): SessionSummaryEntry;
+
+/**
+ * Options for {@link copyTranscriptForFork}.
+ * @alpha
+ */
+export declare type ForkCopyOptions = {
+    /** The fork's. */
+    sessionId?: string;
+    /** The uuid of the first message to leave out. */
+    before?: string;
+    /** Just the start of the copy, to show and not to resume. */
+    endAtCut?: boolean;
+    withoutNames?: boolean;
+    /** The source's plan name, and that of the caller's copy. */
+    plan?: {
+        from: string;
+        to: string;
+    };
+};
+
+/**
+ * What {@link copyTranscriptForFork} found.
+ * @alpha
+ */
+export declare type ForkCopyResult = {
+    wasCut: boolean;
+    /** Text from the transcript: show it, never open it. */
+    leftWorktree?: string;
+};
 
 /**
  * Fork a session into a new branch with fresh UUIDs.
@@ -954,7 +1063,9 @@ export declare type ForkSessionOptions = SessionMutationOptions & {
      * queued prompt or other non-message entry stored between that boundary and
      * its summary, the fork ends before the boundary, and has no messages if none
      * came before it. With the id of a boundary written by rewinding behind a
-     * compaction, the fork keeps that boundary and the messages it kept.
+     * compaction, the fork keeps that boundary and the messages it kept. With the
+     * id of `/compact`'s output, the fork also keeps the skills and goal that the
+     * compaction restored.
      */
     upToMessageId?: string;
     /** Custom title for the fork. If omitted, derives from original title + " (fork)". */
@@ -1320,6 +1431,13 @@ export declare type ListSubagentsOptions = {
 };
 
 /**
+ * For a program that serves a computer's folders over Remote Control itself.
+ *
+ * @alpha
+ */
+export declare function loadRemoteControlHost(): Promise<RemoteControlHost>;
+
+/**
  * Say which of `models` a managed `deniedModels` list blocks, without spawning
  * the Claude CLI. Pass `effective.deniedModels` from {@link resolveSettings}.
  * Nothing throws: a bad list or entry is ignored, a bad model is `false`, and
@@ -1451,9 +1569,10 @@ export declare type McpServerStatus = {
      */
     scope?: string;
     /**
-     * Where the server definition came from: sdk (an in-process server the SDK host registered — only the host can register one), plugin (a server a plugin ships or registers at runtime), or the config scope (user, project, local, dynamic, managed, enterprise, claudeai, agent). Key trust on this, not on the name. Absent on CLIs that predate the field.
+     * Where the server definition came from: sdk (an in-process server the SDK host registered — only the host can register one, but for the `apps` or `client-apps-…` server of a Remote Control client), plugin (a server a plugin ships or registers at runtime), or the config scope (user, project, local, dynamic, managed, enterprise, claudeai, agent). Key trust on this, not on the name. Absent on CLIs that predate the field.
      */
     source?: string;
+
     /**
      * Tools provided by this server (available when connected)
      */
@@ -1469,6 +1588,7 @@ export declare type McpServerStatus = {
          * The MCP Apps (SEP-1865) members of the tool's `_meta`, for a host that renders the tool's `ui://` resource, under the keys the server used: `ui` (an object: `resourceUri`, a `ui://` string; `visibility`, an array of 'model' | 'app'; and any other member the server sent) and the deprecated flat `ui/resourceUri` (a `ui://` string). Each is validated and size-bounded, and withheld if it fails. Of a `ui` that fails, only `visibility` still arrives: the 'model' and 'app' entries the server listed, or `[]` (neither audience) if `ui` is not an object or `visibility` not an array; `null` counts as absent. So a tool with no `visibility` declared none. A CLI that does not advertise `mcp_call_result_not_for_model_v1` may withhold a failed `ui` whole. Every other `_meta` key is withheld. Present only on a tool that declares one, from CLIs that advertise `mcp_tool_ui_meta_v1`.
          */
         _meta?: Record<string, unknown>;
+
     }[];
 
 
@@ -1538,6 +1658,7 @@ export declare type McpStdioServerConfig = {
      * When true, all tools from this server are always included in the prompt and never deferred behind tool search, except a tool the server itself lists with _meta anthropic/alwaysLoad set to false. Equivalent to setting defer_loading: false on the API. When false, all tools from this server are deferred behind tool search. Default: tools are deferred when tool search is enabled. As a side effect, true also blocks startup until the server is connected (capped at the standard 5s connect timeout) even though MCP startup is otherwise non-blocking by default, since the tools must be present when the turn-1 prompt is built.
      */
     alwaysLoad?: boolean;
+
 
 };
 
@@ -1821,6 +1942,10 @@ export declare type Options = {
      * name resolves that target literally rather than following a chain, so
      * cycles like `{A: 'B', B: 'A'}` cannot loop.
      *
+     * In auto mode, a tool that stands in for `Bash` is checked as `Bash` is, even
+     * if `allowedTools` names it. In any mode, `PermissionRequest` hooks then
+     * can't change the permission mode.
+     *
      * `toolAliases` is complementary to `disallowedTools`, not a replacement
      * for it: the alias only affects name-based lookup of model-emitted
      * `tool_use` blocks, whereas `disallowedTools` also blocks harness-internal
@@ -2085,8 +2210,11 @@ export declare type Options = {
     /**
      * Send every user message with `client_composed: true`, so the CLI delivers
      * the prompt text as written: no `@path` file-mention expansion and no
-     * slash-command dispatch. Use when prompt text is assembled from content
-     * the end user did not type. Covers string prompts, streamed messages and
+     * slash-command dispatch. A `/name` in the text does not count as the user
+     * typing it, so Claude cannot run a skill set to `disable-model-invocation`
+     * or `user-invocable-only` on the strength of it, except under
+     * `claude -p --cloud`, which drops the field. Use when prompt text is
+     * assembled from content the end user did not type. Covers string prompts, streamed messages and
      * `Query.streamInput()`. While the option is on there is no per-message
      * opt-out; for per-turn control, leave it off and set `client_composed: true`
      * on individual streamed messages instead.
@@ -2184,12 +2312,17 @@ export declare type Options = {
      *   `initializationResult().mcp_servers_applied` is true when Claude Code took the servers at
      *   launch, which does not mean each connected; on false the session may run without them, and a
      *   process warning is emitted. Claude Code does not pass them on to Claude Code processes it
-     *   starts, such as a background session.
+     *   starts, such as a background session. A `spawnClaudeCodeProcess` or wrapper that reads or
+     *   filters `--mcp-config` on the command line does not see these servers and cannot remove them
+     *   that way.
      * - `'argv'` - Sent in one `--mcp-config` flag: works with any Claude Code version, but puts
      *   server `env` and `headers` on the command line.
      *
      * Either way, a limit needed before the session does anything belongs in the options, not in a
      * later request (see `settingsDelivery`).
+     *
+     * With either delivery, entries other than in-process servers are copied when `query()`,
+     * `startup()` or `prewarm()` is called, so a later change to the object is not sent.
      *
      * A launch given `--sdk-url` (through `extraArgs` or `executableArgs`) always uses
      * `--mcp-config`, because that session cannot read the request at launch.
@@ -2238,7 +2371,7 @@ export declare type Options = {
      * Custom workflow instructions for plan mode. When `permissionMode` is
      * `'plan'`, this string replaces the default code-implementation workflow
      * body in the plan-mode system reminder. The CLI still wraps it with the
-     * read-only enforcement preamble and the ExitPlanMode protocol footer.
+     * read-only enforcement preamble and the footer on handing over the plan.
      */
     planModeInstructions?: string;
     /**
@@ -2309,6 +2442,12 @@ export declare type Options = {
      * - Also suppressed while the account is near or at its plan usage limit.
      *   `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` keeps them on in the
      *   near-limit case; at the limit they stay off.
+     * - While turns run with no action by the user, such as those for finished
+     *   background tasks, at most the first 8, the 16th, the 32nd and so on get
+     *   one. An answer from `canUseTool` counts as an action.
+     *   `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` lifts this limit.
+     * - Also suppressed after an interrupted reply if a suggestion was already
+     *   attempted for the last finished one, even if none was delivered.
      * - Suggestions piggyback on the parent's prompt cache, making them nearly free.
      */
     promptSuggestions?: boolean;
@@ -2431,9 +2570,10 @@ export declare type Options = {
      * `filesystem.allowRead` entry is dropped when it is at or inside a path in this
      * option's `filesystem.denyRead`, unless this option sets `allowRead`; and a
      * `network.httpProxyPort` or `network.socksProxyPort` is dropped when this
-     * option sets `network.allowedDomains`, a `network.deniedDomains` entry or
-     * `network.strictAllowlist: true` and does not set that port itself, since
-     * traffic through your own proxy is not checked against those lists. To keep a
+     * option sets `network.allowedDomains`, a `network.deniedDomains` entry, a
+     * request rule or `network.strictAllowlist: true` and does not set that port itself, since
+     * traffic through your own proxy is not checked against those lists
+     * (`network.trustGitOverSsh` is dropped in the same way). To keep a
      * dropped `allowRead` path readable, list it in this option's `allowRead`. A
      * wildcard entry is judged by the folder before the wildcard, and is also
      * dropped when that folder contains a denied path, even one the wildcard cannot
@@ -2441,7 +2581,7 @@ export declare type Options = {
      * wildcards in `denyRead` are not expanded. Nested objects merge key by key, except `ripgrep` and
      * `network.tlsTerminate`, which this option replaces whole; and the restriction
      * lists (`filesystem.denyRead`, `filesystem.denyWrite`, `network.deniedDomains`,
-     * `credentials.files`, `credentials.envVars`) from both are combined instead, a
+     * the network's `ask` and `deny` lists, `credentials.files`, `credentials.envVars`) from both are combined instead, a
      * `deny` from either side winning over a `mask` for the same credential path or
      * variable. A `settings` file path cannot be combined with this option.
      *
@@ -2569,6 +2709,11 @@ export declare type Options = {
      * When omitted, all sources are loaded (matches CLI defaults).
      * Pass `[]` to disable filesystem settings (SDK isolation mode).
      * Must include `'project'` to load CLAUDE.md files.
+     *
+     * Warning: `'project'` and `'local'` load by default, and let files in or
+     * above `cwd` run commands, such as hooks, without asking. In a folder you
+     * don't trust, pass `[]` so that neither loads. This isn't a sandbox: Claude
+     * can still run tools there.
      */
     settingSources?: SettingSource[];
     /**
@@ -2997,7 +3142,7 @@ export declare type PostToolUseHookSpecificOutput = {
     hookEventName: 'PostToolUse';
     additionalContext?: string;
     /**
-     * Host-asserted context shown to the auto-mode permission classifier alongside this tool call's result. In the live session the classifier may weigh a user statement relayed here as user intent (it can satisfy a consent bar a user turn would satisfy, never a hard boundary); values restored from saved session state are treated as unverified context only. Relay discipline is the host's obligation: put ONLY genuine user statements in intent-bearing positions — never tool output or model text dressed as one. Capped at 2000 UTF-16 code units, a budget shared across all hooks that contribute to one call (surrogate-pair-safe; emoji and other astral characters count as two). Honored on synchronous hook responses only: an async hook's late response arrives after the result message is frozen and this field in it is silently ignored. Security note: do not copy untrusted tool output or third-party text into it blindly — content placed here reaches the permission classifier with host-application framing. Applies only to calls the classifier transcript shows: read-only lookups the transcript omits (file reads, searches) and remote-engine shells produce no per-result line, and context attached to them is silently unused. Not a delivery channel: it is bound to a single call id and sized for a short assertion, not for relaying messages or events. Rewrite integrity: if this assertion describes output you are rewriting, return it in the SAME hook result as the rewrite — it is then dropped automatically if your rewrite is rejected or superseded by a later hook's rewrite; assertions returned without a rewrite are never invalidated by other hooks' rewrites, so a non-rewriting hook should assert only what holds regardless of other hooks' rewrites — hosts that need an assertion bound to exact output bytes should make it in the hook that produces those bytes. (Do NOT return an identity rewrite just to pair an assertion: hooks run in parallel on the ORIGINAL output, so an identity rewrite competes last-write-wins with sibling rewrites and can clobber a real redaction.)
+     * Host-asserted context shown to the auto-mode permission classifier alongside this tool call's result. Only the classifier inside Claude Code reads it. The API's server-side check doesn't receive it. To pass on what a person typed, send it as a user message with origin {kind:'human'}. In the live session the classifier may weigh a user statement relayed here as user intent (it can satisfy a consent bar a user turn would satisfy, never a hard boundary); values restored from saved session state are treated as unverified context only. Relay discipline is the host's obligation: put ONLY genuine user statements in intent-bearing positions — never tool output or model text dressed as one. Capped at 2000 UTF-16 code units, a budget shared across all hooks that contribute to one call (surrogate-pair-safe; emoji and other astral characters count as two). Honored on synchronous hook responses only: an async hook's late response arrives after the result message is frozen and this field in it is silently ignored. Security note: do not copy untrusted tool output or third-party text into it blindly — content placed here reaches the permission classifier with host-application framing. Applies only to calls the classifier transcript shows: read-only lookups the transcript omits (file reads, searches) and remote-engine shells produce no per-result line, and context attached to them is silently unused. Not a delivery channel: it is bound to a single call id and sized for a short assertion, not for relaying messages or events. Rewrite integrity: if this assertion describes output you are rewriting, return it in the SAME hook result as the rewrite — it is then dropped automatically if your rewrite is rejected or superseded by a later hook's rewrite; assertions returned without a rewrite are never invalidated by other hooks' rewrites, so a non-rewriting hook should assert only what holds regardless of other hooks' rewrites — hosts that need an assertion bound to exact output bytes should make it in the hook that produces those bytes. (Do NOT return an identity rewrite just to pair an assertion: hooks run in parallel on the ORIGINAL output, so an identity rewrite competes last-write-wins with sibling rewrites and can clobber a real redaction.)
      */
     classifierContext?: string;
     /**
@@ -3159,7 +3304,10 @@ export declare type PreToolUseHookSpecificOutput = {
  * (it travels inside the claim so this fails closed), a `settings` overlay it
  * cannot apply (the prompt is held until the overlay is accepted, so this
  * fails closed too), an environment key outside the three above, a network
- * path, or a missing folder; a parked process can also die. Without
+ * path, or a missing folder; a parked process can also die. On macOS it
+ * refuses when the project or local settings of `projectConfigRoot` (without
+ * one, of the folder or `options.cwd`) set `sandbox.network.covers` to
+ * `'everything'` and no user, flag or managed setting rules that out. Without
  * `projectConfigRoot` it also refuses every claim when the project or local
  * settings of `options.cwd` set `env`, `model`, `fallbackModel` or (with no
  * `permissionMode` at prewarm or claim) `permissions.defaultMode`. And it
@@ -3226,19 +3374,70 @@ declare const PublishedSandboxSettingsSchema: () => z.ZodObject<{
     autoAllowBashIfSandboxed: z.ZodOptional<z.ZodBoolean>;
     allowUnsandboxedCommands: z.ZodOptional<z.ZodBoolean>;
     network: z.ZodOptional<z.ZodObject<{
+        covers: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+            commands: "commands";
+            everything: "everything";
+        }>>>;
         allowedDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
         deniedDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        allow: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            when: z.ZodOptional<z.ZodString>;
+            domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+            access: z.ZodOptional<z.ZodLiteral<"read">>;
+        }, z.core.$strict>]>, unknown>>>;
+        ask: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            when: z.ZodOptional<z.ZodString>;
+            domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+            access: z.ZodOptional<z.ZodLiteral<"write">>;
+            unless: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+                path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+                when: z.ZodOptional<z.ZodString>;
+                domain: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+                mutations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+            }, z.core.$strict>]>>>;
+            reason: z.ZodOptional<z.ZodString>;
+            yesLasts: z.ZodOptional<z.ZodEnum<{
+                request: "request";
+                session: "session";
+            }>>;
+            yesCovers: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+        }, z.core.$strict>]>, unknown>>>;
+        deny: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            when: z.ZodOptional<z.ZodString>;
+            domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+            access: z.ZodOptional<z.ZodLiteral<"write">>;
+            unless: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+                path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+                when: z.ZodOptional<z.ZodString>;
+                domain: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+                mutations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+            }, z.core.$strict>]>>>;
+            reason: z.ZodOptional<z.ZodString>;
+            yesLasts: z.ZodOptional<z.ZodEnum<{
+                request: "request";
+                session: "session";
+            }>>;
+            yesCovers: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+        }, z.core.$strict>]>, unknown>>>;
+        trustGitOverSsh: z.ZodOptional<z.ZodArray<z.ZodString>>;
         strictAllowlist: z.ZodOptional<z.ZodBoolean>;
         allowManagedDomainsOnly: z.ZodOptional<z.ZodBoolean>;
         allowUnixSockets: z.ZodOptional<z.ZodArray<z.ZodString>>;
         allowAllUnixSockets: z.ZodOptional<z.ZodBoolean>;
         allowLocalBinding: z.ZodOptional<z.ZodBoolean>;
+        allowLocalPorts: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
         allowMachLookup: z.ZodOptional<z.ZodArray<z.ZodString>>;
         httpProxyPort: z.ZodOptional<z.ZodNumber>;
         socksProxyPort: z.ZodOptional<z.ZodNumber>;
         tlsTerminate: z.ZodOptional<z.ZodObject<{
             caCertPath: z.ZodOptional<z.ZodString>;
             caKeyPath: z.ZodOptional<z.ZodString>;
+            excludeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+            onlyWhereNeeded: z.ZodOptional<z.ZodBoolean>;
+            extraCaCertPaths: z.ZodOptional<z.ZodArray<z.ZodString>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     filesystem: z.ZodOptional<z.ZodObject<{
@@ -3247,6 +3446,19 @@ declare const PublishedSandboxSettingsSchema: () => z.ZodObject<{
         denyRead: z.ZodOptional<z.ZodArray<z.ZodString>>;
         allowRead: z.ZodOptional<z.ZodArray<z.ZodString>>;
         allowManagedReadPathsOnly: z.ZodOptional<z.ZodBoolean>;
+        allow: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        }, z.core.$strict>]>>>;
+        deny: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+            access: z.ZodOptional<z.ZodLiteral<"write">>;
+        }, z.core.$strict>]>>>;
+        ask: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+            access: z.ZodOptional<z.ZodLiteral<"write">>;
+            reason: z.ZodOptional<z.ZodString>;
+            yesLasts: z.ZodOptional<z.ZodLiteral<"session">>;
+        }, z.core.$strict>]>>>;
         disabled: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     credentials: z.ZodOptional<z.ZodObject<{
@@ -3318,6 +3530,10 @@ declare const PublishedSandboxSettingsSchema: () => z.ZodObject<{
     allowNewRepositories: z.ZodOptional<z.ZodBoolean>;
     enableWeakerNetworkIsolation: z.ZodOptional<z.ZodBoolean>;
     allowAppleEvents: z.ZodOptional<z.ZodBoolean>;
+    limits: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+        all: "all";
+        network: "network";
+    }>>>;
     excludedCommands: z.ZodOptional<z.ZodArray<z.ZodString>>;
     allowManagedExcludedCommandsOnly: z.ZodOptional<z.ZodBoolean>;
     ripgrep: z.ZodOptional<z.ZodObject<{
@@ -3572,6 +3788,7 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
 
 
 
+
     /**
      * Read a file from the session's filesystem for the remote sidebar
      * viewer. Path is resolved against cwd and gated by the same
@@ -3665,6 +3882,7 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
      * @param mtime - File mtime (floored ms) at the time of the observed Read
      */
     seedReadState(path: string, mtime: number): Promise<void>;
+
 
 
 
@@ -3775,7 +3993,11 @@ export declare interface Query extends AsyncGenerator<SDKMessage, void> {
      * pending requests, MCP transports, and the CLI subprocess.
      *
      * Use this when you need to abort a query that is still running.
-     * After calling close(), no further messages will be received.
+     * After calling close(), no further messages will be received. An
+     * `interrupt()` that still waits for Claude Code's first answer (see
+     * `mcpServersDelivery`) is sent before the process's input ends, once that
+     * first request is out and unless `abortController` has aborted; its promise
+     * still rejects. Prompts and other requests that wait are not sent.
      */
     close(): void;
 }
@@ -3785,6 +4007,31 @@ export declare function query(_params: {
     prompt: string | AsyncIterable<SDKUserMessage>;
     options?: Options;
 }): Query;
+
+/**
+ * Claude Code's `/stats`, counted from the transcripts on this computer without
+ * spawning the Claude CLI. Writes nothing.
+ *
+ * @alpha
+ */
+export declare function readUsageStats(_options?: UsageStatsOptions): Promise<UsageStats>;
+
+/** @alpha */
+export declare type RemoteControlHost = {
+    createSessionsWatch(deps: SessionsWatchDeps): SessionsWatch;
+    environmentCalls: EnvironmentCalls;
+    folderOfferMetadata(offer: FolderOffer): Record<string, string>;
+    /** Whether a non-empty answer to a work poll came from the server, and not from a proxy in its place. An empty answer means no work. */
+    isWorkItem(data: unknown): boolean;
+    hostRequestsOf(data: unknown): Record<string, unknown>[];
+    /** Throws on a secret that no session can start with. Its message holds nothing of the secret. */
+    decodeWorkSecret(secret: string): {
+        session_ingress_token: string;
+        worktree?: boolean;
+        /** As sent: untrusted. */
+        subdirectory?: unknown;
+    };
+};
 
 /**
  * Rename a session. Appends a custom-title entry to the session's JSONL file.
@@ -3844,19 +4091,20 @@ export declare type ResolvedSettings = {
          * named.
          */
         didNotLoad: false | Array<'profile' | 'registry' | 'file'>;
+    };
+    /**
+     * Known top-level keys of the option of this name that are never taken.
+     */
+    managedSettingsOverride?: {
         /**
-         * There, and `true`, from the first time in this process that a re-read of
-         * the registry policy which answered found other settings than those in
-         * force, although `registryPolicyFingerprint` had just returned what it
-         * returned around the read before. Mostly the host's function missed a
-         * change; a change between its answer and the read shows so too, and so does
-         * a policy that one read found gone, even if the next finds it again. It
-         * stays for the rest of the process. A re-read may end after the call that
-         * started it has returned, so a later call may be the first to show it. It
-         * says nothing of what changed. `resolveSettings` sends no event from a
-         * host's process: a host that wants to count this does so itself.
+         * Keys that such settings cannot set. `false` values in
+         * `enabledPlugins` are taken.
          */
-        registryPolicyDifferedFromFingerprint?: true;
+        ignored: string[];
+        /**
+         * Keys that stop Claude Code from starting.
+         */
+        refused: string[];
     };
 };
 
@@ -3929,39 +4177,6 @@ export declare type ResolveSettingsOptions = {
      */
     serverManagedSettings?: Settings;
     /**
-     * On native Windows, spares re-reads of the registry policy, each of which
-     * starts reg.exe at least twice on the calling thread. For the `Settings`
-     * value of `SOFTWARE\Policies\ClaudeCode` in each hive, as the reg.exe that
-     * this process starts sees it each time the function is called (read anew),
-     * return `null` where it is not there, else a text that changes whenever its
-     * type or its text as written (unexpanded) changes; return `undefined` where
-     * either cannot be told. Two values, neither of which is a JSON object, such
-     * as a number and its digits as text, may share a text; in doubt, give them
-     * different ones. A throw, or an answer that lacks a `null` or a non-empty
-     * text for either hive (a promise, say), is taken for `undefined`. Read
-     * natively: start no process, and do not call the SDK. It is called
-     * synchronously, on every platform: ahead of a process's first read if none
-     * has begun, ahead of each re-read that the SDK starts, again right after
-     * that read ends if what it returned before could be kept (the same call's
-     * function, perhaps after that call has returned) and, while an answer is
-     * kept or the two round a read were not the same, at every call once the
-     * reading is half an hour old. An answer is kept on native Windows alone,
-     * where reg.exe's read agreed with it on what is there (in HKLM a value that
-     * loaded, or none; in HKCU none) and the answer right after the read is the
-     * same; if it is not, the next answer that can tell, from the half hour on,
-     * brings a read. While later answers are the same as the kept one and no
-     * retry is owed, the reading in force stands and no reg.exe starts, till its
-     * read is six hours old. A later answer that can tell and differs brings a
-     * read at that call, even on a PC with no policy value, where the wait is
-     * otherwise six hours. The function supplies no policy. Pass it on every call:
-     * one without it reads as if there were no host function.
-     * @alpha
-     */
-    registryPolicyFingerprint?: () => {
-        hklm: string | null;
-        hkcu: string | null;
-    } | undefined;
-    /**
      * On native Windows, reads the registry policy in place of reg.exe, whose
      * start can hold the calling thread for seconds. Return the text, as written
      * (unexpanded), of the `Settings` value of `SOFTWARE\Policies\ClaudeCode`
@@ -3975,6 +4190,16 @@ export declare type ResolveSettingsOptions = {
         hklm: string | null;
         hkcu: string | null;
     } | undefined;
+    /**
+     * Managed settings that an administrator wrote for this host's sessions.
+     * They replace this machine's own and `serverManagedSettings`, which are
+     * not read, and are reported as a managed file (origin `'file'`).
+     * `managedSettings` is combined with them as it is with a managed file
+     * whose `parentSettingsBehavior` is `'merge'`, unless they set that key.
+     * @alpha
+     */
+    managedSettingsOverride?: Record<string, unknown>;
+
 };
 
 /**
@@ -3987,9 +4212,13 @@ export declare type RewindFilesResult = {
     insertions?: number;
     deletions?: number;
     /**
-     * Count of tracked files NOT restored or deleted because a symlink, hard link, or other non-regular file was detected at the tracked path, its parent directory no longer resolves to where it pointed when the checkpoint was taken, it is behind a link in a folder that sandboxed commands can write, or its backup could not be safely read. Only populated by a real (non-dryRun) rewind — on a dryRun response the field is never set and the preview counts do not reflect link-safety refusals. Absent or 0 on a real rewind means no link-safety refusals occurred; other per-file failures (for example a missing backup file) are not counted here; they are reported in telemetry, and when a file fails to restore and none changes the rewind itself fails (canRewind: false).
+     * Count of files NOT restored or deleted because a symlink, hard link, or other non-regular file was detected at the tracked path, its parent directory no longer resolves to where it pointed when the checkpoint was taken, it is on another computer and the session was resumed, it is behind a link in a folder that sandboxed commands can write, its backup could not be safely read, or a backup failed (see skippedForFailedBackup). Only populated by a real (non-dryRun) rewind — on a dryRun response the field is never set and the preview counts do not reflect link-safety refusals. Absent or 0 on a real rewind means no link-safety refusals occurred; other per-file failures (for example a missing backup file) are not counted here; they are reported in telemetry, and when a file fails to restore and none changes the rewind itself fails (canRewind: false).
      */
     skippedLinks?: number;
+    /**
+     * Count of files the rewind leaves as they are because a backup failed: each file whose backup failed at the checkpoint, every file created since such a failure (it may hold text moved out of one), and each file edited since that could not be backed up at all. A real rewind also counts them in skippedLinks. A dryRun reports the count too, and leaves these files out of filesChanged. Absent when there are none.
+     */
+    skippedForFailedBackup?: number;
 };
 
 export declare type SandboxCredentialsConfig = NonNullable<z.infer<ReturnType<typeof SandboxCredentialsConfigSchema>>>;
@@ -4069,6 +4298,19 @@ declare const SandboxFilesystemConfigSchema: () => z.ZodOptional<z.ZodObject<{
     denyRead: z.ZodOptional<z.ZodArray<z.ZodString>>;
     allowRead: z.ZodOptional<z.ZodArray<z.ZodString>>;
     allowManagedReadPathsOnly: z.ZodOptional<z.ZodBoolean>;
+    allow: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+    }, z.core.$strict>]>>>;
+    deny: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        access: z.ZodOptional<z.ZodLiteral<"write">>;
+    }, z.core.$strict>]>>>;
+    ask: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        access: z.ZodOptional<z.ZodLiteral<"write">>;
+        reason: z.ZodOptional<z.ZodString>;
+        yesLasts: z.ZodOptional<z.ZodLiteral<"session">>;
+    }, z.core.$strict>]>>>;
     disabled: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>>;
 
@@ -4080,19 +4322,70 @@ export declare type SandboxNetworkConfig = NonNullable<z.infer<ReturnType<typeof
  * Network configuration schema for sandbox.
  */
 declare const SandboxNetworkConfigSchema: () => z.ZodOptional<z.ZodObject<{
+    covers: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+        commands: "commands";
+        everything: "everything";
+    }>>>;
     allowedDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
     deniedDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    allow: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+        when: z.ZodOptional<z.ZodString>;
+        domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        access: z.ZodOptional<z.ZodLiteral<"read">>;
+    }, z.core.$strict>]>, unknown>>>;
+    ask: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+        when: z.ZodOptional<z.ZodString>;
+        domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        access: z.ZodOptional<z.ZodLiteral<"write">>;
+        unless: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            when: z.ZodOptional<z.ZodString>;
+            domain: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            mutations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        }, z.core.$strict>]>>>;
+        reason: z.ZodOptional<z.ZodString>;
+        yesLasts: z.ZodOptional<z.ZodEnum<{
+            request: "request";
+            session: "session";
+        }>>;
+        yesCovers: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+    }, z.core.$strict>]>, unknown>>>;
+    deny: z.ZodOptional<z.ZodArray<z.ZodPreprocess<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+        path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+        when: z.ZodOptional<z.ZodString>;
+        domain: z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>;
+        access: z.ZodOptional<z.ZodLiteral<"write">>;
+        unless: z.ZodOptional<z.ZodArray<z.ZodUnion<readonly [z.ZodString, z.ZodObject<{
+            path: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            when: z.ZodOptional<z.ZodString>;
+            domain: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+            mutations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        }, z.core.$strict>]>>>;
+        reason: z.ZodOptional<z.ZodString>;
+        yesLasts: z.ZodOptional<z.ZodEnum<{
+            request: "request";
+            session: "session";
+        }>>;
+        yesCovers: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodArray<z.ZodString>]>>;
+    }, z.core.$strict>]>, unknown>>>;
+    trustGitOverSsh: z.ZodOptional<z.ZodArray<z.ZodString>>;
     strictAllowlist: z.ZodOptional<z.ZodBoolean>;
     allowManagedDomainsOnly: z.ZodOptional<z.ZodBoolean>;
     allowUnixSockets: z.ZodOptional<z.ZodArray<z.ZodString>>;
     allowAllUnixSockets: z.ZodOptional<z.ZodBoolean>;
     allowLocalBinding: z.ZodOptional<z.ZodBoolean>;
+    allowLocalPorts: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
     allowMachLookup: z.ZodOptional<z.ZodArray<z.ZodString>>;
     httpProxyPort: z.ZodOptional<z.ZodNumber>;
     socksProxyPort: z.ZodOptional<z.ZodNumber>;
     tlsTerminate: z.ZodOptional<z.ZodObject<{
         caCertPath: z.ZodOptional<z.ZodString>;
         caKeyPath: z.ZodOptional<z.ZodString>;
+        excludeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        onlyWhereNeeded: z.ZodOptional<z.ZodBoolean>;
+        extraCaCertPaths: z.ZodOptional<z.ZodArray<z.ZodString>>;
     }, z.core.$strip>>;
 }, z.core.$strip>>;
 
@@ -4134,6 +4427,13 @@ export declare type SDKAPIRetryMessage = {
         retry_wait_ms: number;
     };
 
+    /**
+     * Present only while the retry waits for the account's usage limit to reset. rate_limit_type is which limit, with the values of SDKRateLimitInfo's rateLimitType (new values may appear). It's absent when the API didn't name one. resets_at is when the limit resets, in unix seconds. One wait lasts at most six hours, so a retry can come before resets_at and be refused again.
+     */
+    usage_limit?: {
+        rate_limit_type?: string;
+        resets_at: number;
+    };
     uuid: UUID;
     session_id: string;
 
@@ -4162,7 +4462,7 @@ export declare type SDKAssistantMessage = {
      */
     user_message_uuid?: string;
     /**
-     * Client uuids of every user message whose prompt this turn has consumed so far, in consumption order — all members of a prompt batch the host merged into this one turn (several messages sent close together run as one turn whose user_message_uuid is the LAST member's), then any user message folded into the turn before this frame — so a consumer that sent any of them can bind this reply to its own send by finding its uuid anywhere in the list. Always contains user_message_uuid; at most 64 entries. Present exactly when user_message_uuid is, on the same frames; absent from older producers (fall back to user_message_uuid).
+     * Client uuids of every user message whose prompt this turn has consumed so far, in consumption order — all members of a prompt batch the host merged into this one turn (several messages sent close together run as one turn whose user_message_uuid is the LAST member's), then any user message folded into the turn before this frame — so a consumer that sent any of them can bind this reply to its own send by finding its uuid anywhere in the list. Always contains user_message_uuid; at most 64 entries. Present exactly when user_message_uuid is, on the same frames; absent from older producers (fall back to user_message_uuid). One exception: over Remote Control, a slash command's answer sent while a turn is still running carries this list without user_message_uuid; it holds only the command message's uuid, which the turn did not consume.
      */
     user_message_uuids?: string[];
     /**
@@ -4173,6 +4473,7 @@ export declare type SDKAssistantMessage = {
      * This turn continued the preceding truncated assistant turn inside its trailing signed thinking block (max-output-tokens recovery). Its thinking signatures are cumulative over that preceding thinking-only turn, so a history replayed through the bridge must carry this flag back for the normalizer to keep the run's prefix on the wire. Wrapper-level sibling — never inside `message.content` — so it is not replayed to the model.
      */
     resumed_from_incomplete_thinking?: true;
+
     /**
      * Uuids of earlier messages that this message replaces: after a refusal fallback, or after a response that the CLI dropped, such as one whose tool call could not be parsed. It can name user messages too, such as a refused attempt's tool results. Remove the named messages when this one arrives. After a refusal fallback it is idempotent with the end-of-turn model_refusal_fallback notice.
      */
@@ -4201,6 +4502,7 @@ export declare type SDKAssistantMessage = {
 
 
 
+
     /**
      * ISO timestamp of when this content block finished on the originating process. One API assistant turn may produce several assistant messages sharing a message.id, each with its own timestamp. Uses the originating host's clock, so it's for display only; do not order messages by this field. Older emitters omit it; consumers should fall back to receive time.
      */
@@ -4214,6 +4516,7 @@ export declare type SDKAssistantMessage = {
      * Structured twin of the /usage report, carried on the synthetic assistant message that delivers its text: the session totals, the plan's usage rows and extra-usage spend, for remote clients that render a card from data. Present only on /usage results from CLIs new enough to attach it and from claude.ai-subscriber sessions; the text in message.content remains the canonical fallback. Wrapper-level sibling — never inside `message.content` — so it is not replayed to the model.
      */
     usage_report?: SDKUsageReport;
+
 
 
 
@@ -4266,11 +4569,14 @@ export declare type SDKBackgroundTasksChangedMessage = {
          */
         run_id?: string;
         task_type: string;
+
         /**
          * Agent type of a local_agent task, such as "general-purpose" or a custom agent's name; "main-session" for a backgrounded main session. Not set on other tasks.
          */
         subagent_type?: string;
         description: string;
+
+
 
         /**
          * task_id of the subagent (local_agent) task whose agent launched this subagent, shell, monitor or workflow task. Absent when the launcher is the main thread, has no task_id of its own (a teammate, an agent inside a workflow), or is no longer tracked. A resumed subagent keeps its original parent. The parent may be a foreground or already-ended task, so treat an unknown id as no parent.
@@ -4280,6 +4586,10 @@ export declare type SDKBackgroundTasksChangedMessage = {
          * True for tasks that are not activity (every skip_transcript task, plus every live-update watcher, requested or auto-started); hosts should exclude them from activity indicators.
          */
         ambient?: boolean;
+
+
+
+
 
 
 
@@ -4414,6 +4724,10 @@ export declare type SDKContextUsage = {
  */
 export declare type SDKContextUsageCategory = {
     /**
+     * Which row this is. Stable where the English name is not: match a particular row on this. Absent from a CLI that predates it. A later CLI may add values: treat an unknown value as absent.
+     */
+    id?: 'system_prompt' | 'system_tools' | 'mcp_tools' | 'mcp_instructions' | 'mcp_tools_deferred' | 'system_tools_deferred' | 'custom_agents' | 'memory_files' | 'skills' | 'messages' | 'autocompact_buffer' | 'compact_buffer' | 'free_space';
+    /**
      * Display name of the row as the CLI renders it, e.g. "Messages" or "MCP tools (deferred)". Use `kind` (not this name) to classify the row.
      */
     name: string;
@@ -4449,6 +4763,7 @@ declare type SDKControlBackgroundTasksRequest = {
 declare type SDKControlCancelAsyncMessageRequest = {
     subtype: 'cancel_async_message';
     message_uuid: string;
+
 };
 
 /**
@@ -4491,6 +4806,7 @@ declare type SDKControlElicitationRequest = {
      * Permission-display subtitle from _meta['anthropic/permissionDisplay'].description. Mirrors can_use_tool.description.
      */
     description?: string;
+
 };
 
 /**
@@ -4802,6 +5118,7 @@ declare type SDKControlGetHooksListingResponse = {
          */
         exitHint: string;
     };
+
     /**
      * Settings files skipped by the merge — their hooks are neither listed nor running.
      */
@@ -4827,10 +5144,12 @@ declare type SDKControlGetSettingsRequest = {
  */
 declare type SDKControlGetTaskOutputRequest = {
     subtype: 'get_task_output';
+
     /**
      * A shell or Monitor task of this session, running or ended: the task_id from task_started or background_tasks_changed.
      */
     task_id: string;
+
 
 
 
@@ -4853,7 +5172,10 @@ declare type SDKControlGetTaskOutputResponse = {
      * Whether output holds only the end of a longer output (the last 8 KiB).
      */
     truncated: boolean;
-
+    /**
+     * The task_id of the request this answers. Clients that share a session can send the same request_id, so if this differs from the task_id you sent, the reply is to another client: drop it. An error reply names no task. Absent on an older CLI.
+     */
+    task_id?: string;
 
 
 
@@ -5236,7 +5558,7 @@ declare type SDKControlInitializeRequest = {
      */
     systemPromptSnapshot?: boolean;
     /**
-     * Custom workflow body for the plan-mode system reminder. Replaces the default workflow; the CLI still wraps it with the read-only enforcement preamble and the ExitPlanMode protocol footer.
+     * Custom workflow body for the plan-mode system reminder. Replaces the default workflow; the CLI still wraps it with the read-only enforcement preamble and the footer on handing over the plan.
      */
     planModeInstructions?: string;
 
@@ -5327,6 +5649,7 @@ export declare type SDKControlInitializeResponse = {
 
 
 
+
     /**
      * True when a turn for a tool call that a PreToolUse hook deferred will start with no prompt, and a result follows it. The call's hook callbacks answer over stdin, so a host with nothing to write keeps stdin open until that result. Absent otherwise, and from CLIs that predate this field.
      */
@@ -5377,6 +5700,7 @@ export declare type SDKControlInitializeResponse = {
     claude_code_version?: string;
     fast_mode_state?: coreTypes.FastModeState;
     fast_mode_disabled_reason?: coreTypes.FastModeDisabledReason;
+
 
 
 
@@ -5444,6 +5768,10 @@ declare type SDKControlListModelsRequest = {
  */
 declare type SDKControlListPermissionRulesRequest = {
     subtype: 'list_permission_rules';
+    /**
+     * When true, the success reply goes out as `mcp_status`'s `liveReply` says, and so is not stored. It is cut all the same. A reply too large for that comes back as a live error. Send it only to a worker whose system/init lists the capability `permission_rules_live_reply_v1`: another stores the reply.
+     */
+    liveReply?: boolean;
 };
 
 /**
@@ -5457,7 +5785,7 @@ export declare type SDKControlListPermissionRulesResponse = {
 };
 
 /**
- * Invokes an MCP tool via the subprocess MCP client without a model turn. No permission check (control channel is trusted, same as other subtypes) unless check_permissions is set. In a cloud session, tools on the user's own computer or browser are rejected. SDK-type MCP servers (config.type === "sdk") are rejected — they are caller-provided, so the caller can invoke them directly without the subprocess round-trip. Result content passes through the same processing as model-turn MCP calls, unless result_not_for_model is set. Session expiry is not retried automatically; callers can mcp_reconnect and retry. UrlElicitationRequired (-32042) tries Elicitation hooks; if no hook resolves, the call errors with the URL in the message — open it out-of-band, then retry mcp_call. STAGED calls (input_files/output_files declared) additionally stage lane rows in/out around the call — see the input_files describe. Staged failures come back as a success-subtype response whose staging field carries a typed error_code; subtype:error is emitted only when the call could not be attempted at all (server not connected, kill switch, dispatch failure) and means nothing ran. A target server that is not yet connected is brought up on demand: dispatch runs the deferred plugin/MCP startup resolution (the work a first model turn would have done) and waits up to 30s — shortened by expires_at when that is sooner — for the server to connect before answering "MCP server not connected", so a dispatch that races plugin startup (e.g. after an idle-wake reattach) succeeds instead of failing until a turn runs. Standard RPC semantics: a redelivered request_id supersedes the in-flight run (it is aborted and its response suppressed — exactly one response per request_id); conversion is idempotent, so re-running is safe. Cancellable via control_cancel_request.
+ * Invokes an MCP tool via the subprocess MCP client without a model turn. No permission check (control channel is trusted, same as other subtypes) unless check_permissions is set. Deny rules apply to Anthropic's Artifacts server either way. In a cloud session, tools on the user's own computer or browser are rejected. SDK-type MCP servers (config.type === "sdk") are rejected — they are caller-provided, so the caller can invoke them directly without the subprocess round-trip. Result content passes through the same processing as model-turn MCP calls, unless result_not_for_model is set. Session expiry is not retried automatically; callers can mcp_reconnect and retry. UrlElicitationRequired (-32042) tries Elicitation hooks; if no hook resolves, the call errors with the URL in the message — open it out-of-band, then retry mcp_call. STAGED calls (input_files/output_files declared) additionally stage lane rows in/out around the call — see the input_files describe. Staged failures come back as a success-subtype response whose staging field carries a typed error_code; subtype:error is emitted only when the call could not be attempted at all (server not connected, kill switch, dispatch failure) and means nothing ran. A target server that is not yet connected is brought up on demand: dispatch runs the deferred plugin/MCP startup resolution (the work a first model turn would have done) and waits up to 30s — shortened by expires_at when that is sooner — for the server to connect before answering "MCP server not connected", so a dispatch that races plugin startup (e.g. after an idle-wake reattach) succeeds instead of failing until a turn runs. Standard RPC semantics: a redelivered request_id supersedes the in-flight run (it is aborted and its response suppressed — exactly one response per request_id); conversion is idempotent, so re-running is safe. Cancellable via control_cancel_request.
  */
 declare type SDKControlMcpCallRequest = {
     subtype: 'mcp_call';
@@ -5560,7 +5888,7 @@ export declare type SDKControlMcpReadResourceResponse = {
          */
         blob?: string;
         /**
-         * The content item's own `_meta` as the server sent it (MCP Apps puts the resource's `ui.csp` and `ui.permissions` here), minus keys under the CLI-reserved `com.anthropic/` prefix and `io.modelcontextprotocol/files` download targets: from a claude.ai connector, one that holds the download service's one-time token (every such target while connector downloads or their removal are on); from a server on a cloud session's MCP route, every such target.
+         * The content item's own `_meta` as the server sent it (MCP Apps puts the resource's `ui.csp` and `ui.permissions` here; where the only item has no `ui`, it comes from the resource's resources/list entry), minus keys under the CLI-reserved `com.anthropic/` prefix and `io.modelcontextprotocol/files` download targets: from a claude.ai connector, one that holds the download service's one-time token (every such target while connector downloads or their removal are on); from a server on a cloud session's MCP route, every such target.
          */
         _meta?: Record<string, unknown>;
     }[];
@@ -5597,6 +5925,7 @@ declare type SDKControlMcpStatusRequest = {
      */
     liveReply?: boolean;
 
+
 };
 
 /**
@@ -5604,6 +5933,7 @@ declare type SDKControlMcpStatusRequest = {
  */
 declare type SDKControlMcpStatusResponse = {
     mcpServers: coreTypes.McpServerStatus[];
+
 
 };
 
@@ -5649,10 +5979,12 @@ declare type SDKControlPermissionRequest = {
 
 
 
+
     /**
      * Set when a safetyCheck is present anywhere in the decision reason (including nested inside subcommandResults for compound bash). false = at least one safety check requires manual approval (e.g. Windows path bypass, dangerous rm); true = all safety checks MAY be classifier-approved (e.g. sensitive-file paths). Absent when no safetyCheck is involved.
      */
     classifier_approvable?: boolean;
+
 
 
 
@@ -5686,6 +6018,8 @@ declare type SDKControlPermissionRequest = {
         rule_content?: string;
     };
     title?: string;
+
+
     display_name?: string;
     tool_use_id: string;
     agent_id?: string;
@@ -5722,6 +6056,7 @@ export declare type SDKControlPermissionRulesState = {
 
 
 
+
     /**
      * Settings parse and validation errors, as get_settings reports them. When non-empty, the listed files were skipped — their rules are not in the session and not listed above.
      */
@@ -5733,7 +6068,7 @@ export declare type SDKControlPermissionRulesState = {
 };
 
 /**
- * Read a file from the session filesystem for the remote sidebar viewer. Path is resolved against cwd by default and gated by the same read-permission rules as the Read tool.
+ * Read a file from the session filesystem for the remote sidebar viewer. Path is resolved against cwd by default and gated by the same read-permission rules as the Read tool. Over Remote Control, a relative path with no readable file under cwd is then tried against the session folder and the project root.
  */
 declare type SDKControlReadFileRequest = {
     subtype: 'read_file';
@@ -5873,13 +6208,14 @@ declare type SDKControlRenameSessionRequest = {
     subtype: 'rename_session';
     title: string;
     /**
-     * Who chose the title: 'remote' (the default) for a rename made on claude.ai and relayed to this process, 'host' for one the user made in the hosting application (an IDE), which the CLI counts as a user rename, 'model' for one Claude chose through a tool of that application, which it does not.
+     * Who chose the title: 'remote' (the default) for a rename made on claude.ai and relayed to this process, 'host' for one made in the hosting application (an IDE), which the CLI counts as a user rename by default, 'model' for one Claude chose through a tool of that application, which it does not.
      */
     source?: 'remote' | 'host' | 'model';
     /**
      * The session the title is for. When given and this process has since moved to another session (/clear, an in-session resume), the request is refused instead of naming the new session.
      */
     session_id?: string;
+
 
 };
 
@@ -6037,6 +6373,8 @@ export declare type SDKControlSetPermissionModeResponse = {
 declare type SDKControlStopTaskRequest = {
     subtype: 'stop_task';
     task_id: string;
+
+
 
 
 
@@ -6223,6 +6561,9 @@ export declare type SDKInformationalMessage = {
 
 
 
+
+
+
     uuid: UUID;
     session_id: string;
 
@@ -6339,6 +6680,7 @@ export declare type SDKMessageOrigin = {
      * Kernel-verified pid of the process that connected to this session's cross-session messaging socket, read from the connection (SO_PEERCRED / LOCAL_PEERPID) — never from the payload. This identifies the CONNECTING process, which for relayed traffic (e.g. a daemon forwarding on another session's behalf) is the relay, not the message's author. Key sender identity on this, never on `from`: `from` is sender-authored and kept only for reply routing, so it is forgeable by any same-user process. Absent when unverifiable (Windows, non-UDS ingress) — never a wrong value. Pids are recyclable: provenance, not an authentication token.
      */
     verifiedPeerPid?: number;
+
 
 
 
@@ -6488,6 +6830,7 @@ export declare type SDKPartialAssistantMessage = {
 
 
 
+
     /**
      * Client uuid of the user message this turn is answering (submitMessage options.uuid), stamped on a non-ping stream event each time that send changes: the turn's FIRST non-ping stream event (normally the frame that triggers the turn's initial ack), and, for a turn started by a synthetic (meta) prompt, the first non-ping stream event after each queued user message folded in mid-turn takes the echo over (see SDKAssistantMessage.user_message_uuid for the rule) — so a consumer can bind the reply stream to the send it answers without waiting for the result. A turn started by a typed prompt stamps only its first non-ping stream event; independently, its first complete assistant message is stamped as well (see SDKAssistantMessage.user_message_uuid), so the same uuid may appear on both. Absent on every other stream event of the turn, on turns that neither had a client uuid nor folded a user message in, and from older producers.
      */
@@ -6534,6 +6877,7 @@ export declare type SDKPermissionDeniedMessage = {
      * Human-readable reason from the deciding component, when available.
      */
     decision_reason?: string;
+
     /**
      * The rejection message returned to the model in the tool_result.
      */
@@ -6658,11 +7002,13 @@ export declare type SDKRateLimitInfo = {
     utilization?: number;
 
 
+
     overageStatus?: 'allowed' | 'allowed_warning' | 'rejected';
     overageResetsAt?: number;
     overageDisabledReason?: 'overage_not_provisioned' | 'org_level_disabled' | 'org_level_disabled_until' | 'out_of_credits' | 'seat_tier_level_disabled' | 'member_level_disabled' | 'seat_tier_zero_credit_limit' | 'group_zero_credit_limit' | 'member_zero_credit_limit' | 'org_service_level_disabled' | 'no_limits_configured' | 'fetch_error' | 'unknown';
     isUsingOverage?: boolean;
     overageInUse?: boolean;
+
     overageEnabled?: boolean;
     surpassedThreshold?: number;
 
@@ -6677,6 +7023,7 @@ export declare type SDKRateLimitInfo = {
     errorCode?: 'credits_required';
     canUserPurchaseCredits?: boolean;
     hasChargeableSavedPaymentMethod?: boolean;
+
 
 
 };
@@ -6712,10 +7059,14 @@ export declare type SDKResultError = {
     errors: string[];
 
 
+
     /**
      * Set on the zeroed error_during_execution result a stream-json run writes before exiting on a known startup failure; errors carries the failure message. Failures that otherwise end with stderr alone write that result only when the host sets CLAUDE_CODE_STARTUP_FAILURE_RESULTS, except org_config_required_unavailable, org_config_refused, config_file_invalid and org_signin_ended, which every stream-json run writes. Absent on every other result, on startup failures without a known cause, and from older producers.
      */
     startup_failure_reason?: SDKStartupFailureReason;
+
+
+
 
 
 
@@ -6769,7 +7120,7 @@ export declare type SDKResultError = {
      */
     result_index?: number;
     /**
-     * When the claude.ai credential this process's requests send ends for good, as an ISO 8601 instant, read as the result is written. For a stored claude.ai login it is the end of the login's refresh chain as stored at sign-in, which renewing the access token does not move. That date is the server's when it sent one and otherwise a 30-day estimate, and the real end can be up to 3 days earlier. The server is not asked, so a login revoked early still shows its date, and a date in the past means the login has probably ended, not that it has. Absent when no date is known, for every other credential (an API key, a token from the environment, another provider), on results this process did not number, and from older producers.
+     * When the claude.ai credential this process's requests send ends for good, as an ISO 8601 instant, read as the result is written. For a stored claude.ai login it is the end of the login's refresh chain as stored at sign-in, which renewing the access token does not move. That date is the server's when it sent one and otherwise a 30-day estimate, and the real end can be up to 3 days earlier. The server is not asked, so a login revoked early still shows its date, and a date in the past means the login has probably ended, not that it has. In a session under a sign-in to an Enterprise Admin Console organization, on any provider, it is that sign-in's end, or the login's if that is earlier. Up to 8 hours after the sign-in's end, Claude Code stops starting until someone signs in again. Absent when no date is known, for every other credential (an API key, a token from the environment, another provider outside such a session), on results this process did not number, and from older producers.
      */
     credential_expires_at?: string;
     fast_mode_state?: FastModeState;
@@ -6833,6 +7184,8 @@ export declare type SDKResultSuccess = {
     user_message_uuids?: string[];
     resume_reason?: string;
     local_command?: string;
+
+
     request_sent_wall_ms?: number;
 
 
@@ -6867,6 +7220,7 @@ export declare type SDKResultSuccess = {
     is_error: boolean;
 
     api_error_status?: number | null;
+
 
 
 
@@ -6908,7 +7262,7 @@ export declare type SDKResultSuccess = {
      */
     result_index?: number;
     /**
-     * When the claude.ai credential this process's requests send ends for good, as an ISO 8601 instant, read as the result is written. For a stored claude.ai login it is the end of the login's refresh chain as stored at sign-in, which renewing the access token does not move. That date is the server's when it sent one and otherwise a 30-day estimate, and the real end can be up to 3 days earlier. The server is not asked, so a login revoked early still shows its date, and a date in the past means the login has probably ended, not that it has. Absent when no date is known, for every other credential (an API key, a token from the environment, another provider), on results this process did not number, and from older producers.
+     * When the claude.ai credential this process's requests send ends for good, as an ISO 8601 instant, read as the result is written. For a stored claude.ai login it is the end of the login's refresh chain as stored at sign-in, which renewing the access token does not move. That date is the server's when it sent one and otherwise a 30-day estimate, and the real end can be up to 3 days earlier. The server is not asked, so a login revoked early still shows its date, and a date in the past means the login has probably ended, not that it has. In a session under a sign-in to an Enterprise Admin Console organization, on any provider, it is that sign-in's end, or the login's if that is earlier. Up to 8 hours after the sign-in's end, Claude Code stops starting until someone signs in again. Absent when no date is known, for every other credential (an API key, a token from the environment, another provider outside such a session), on results this process did not number, and from older producers.
      */
     credential_expires_at?: string;
     fast_mode_state?: FastModeState;
@@ -7107,7 +7461,7 @@ export declare type SDKSystemMessage = {
          */
         path?: string;
         /**
-         * Present only when a managed-settings `enabledPlugins` entry dropped this --plugin-dir, SDK `plugins`, skills-directory or synced copy: the two halves of that entry, `name` and `marketplace`, and its value. `plugin_enabled` true: the entry turns that plugin on, and Claude Code does not accept this copy as that plugin. `plugin_enabled` false: the entry turns it off, and no directory copy of the name may load. Neither stops an install of the same name from another marketplace, which can load beside this row. `name` and `marketplace` are byte-exact, like `plugin`: control and bidi characters are not removed and the length is not bounded, so clean and bound them before showing them. `name` is as the entry spells it, which can differ from the copy (case, Unicode form, an earlier name of a built-in). `marketplace` is absent where the entry names no marketplace that an install could come from.
+         * Present only when a managed-settings `enabledPlugins` entry dropped this --plugin-dir, SDK `plugins`, skills-directory or synced copy: the two halves of that entry, `name` and `marketplace`, and its value. `plugin_enabled` true: the entry turns that plugin on, and Claude Code does not accept this copy as that plugin. `plugin_enabled` false: the entry turns it off, and no directory copy of the name may load. Neither stops an install of the same name from another marketplace, which can load beside this row. `name` and `marketplace` are byte-exact, like `plugin`: control and bidi characters are not removed and the length is not bounded, so clean and bound them before showing them. `name` is as the entry spells it, which can differ from the copy (case, Unicode form, an earlier name of a built-in, a plugin whose manifest gives it another name). `marketplace` is absent where the entry names no marketplace that an install could come from.
          */
         managed_lock?: {
             plugin_enabled: boolean;
@@ -7133,7 +7487,7 @@ export declare type SDKSystemMessage = {
      */
     view_mode?: 'focus' | 'default';
     /**
-     * Protocol capabilities this CLI supports, so SDK consumers can feature-detect instead of version-sniffing. Open set — ignore unknown values; check each capability for exactly the behavior you use. 'interrupt_receipt_v1' = the interrupt control_response success payload carries still_queued (uuids of async user messages that survive the interrupt). 'interrupt_cancel_queued_v1' = the interrupt control_request honors cancel_queued:true (queued and pending-dispatch commands are cancelled alongside the abort, listed on the response's cancelled field; still_queued is then empty — including any uuid that was mid-fold at the interrupt instant, since this request also aborts and the fold never delivers it — except that a client driving a hosted session lists there what it can no longer recall: a send already in flight to that session, or the first prompt the session was created with). 'queued_notifications' = the CLI accepts inbound queued_notification stream messages and drains them via ReadNotifications (the cloud session backend reads this from the persisted init event to decide whether it may send them). 'ask_user_question_unanswered_v1' = an AskUserQuestion answer may set annotations[question].unanswered ('skipped' | 'replied_in_chat' | 'dismissed'), which the tool result echoes; send it only to a session that advertises this, since an older CLI on a strict host refuses the whole answer. A strict host also refuses an answer with a value outside these three; a new value will come with a new capability. 'reload_plugins_refuse_if_busy_v1' = the reload_plugins control request honors refuse_if_busy; a CLI that does not advertise this may ignore the field and serve the request in a turn too. 'rewind_replaces_restart_v1' = the rewind_conversation control request honors replaces_restart; a CLI that does not advertise this ignores the key and only cuts. Absent on older CLIs.
+     * Protocol capabilities this CLI supports, so SDK consumers can feature-detect instead of version-sniffing. Open set — ignore unknown values; check each capability for exactly the behavior you use. 'interrupt_receipt_v1' = the interrupt control_response success payload carries still_queued (uuids of async user messages that survive the interrupt). 'interrupt_cancel_queued_v1' = the interrupt control_request honors cancel_queued:true (queued and pending-dispatch commands are cancelled alongside the abort, listed on the response's cancelled field; still_queued is then empty — including any uuid that was mid-fold at the interrupt instant, since this request also aborts and the fold never delivers it — except that a client driving a hosted session lists there what it can no longer recall: a send already in flight to that session, or the first prompt the session was created with). 'queued_notifications' = the CLI accepts inbound queued_notification stream messages and drains them via ReadNotifications (the cloud session backend reads this from the persisted init event to decide whether it may send them). 'ask_user_question_unanswered_v1' = an AskUserQuestion answer may set annotations[question].unanswered ('skipped' | 'replied_in_chat' | 'dismissed'), which the tool result echoes; send it only to a session that advertises this, since an older CLI on a strict host refuses the whole answer. A strict host also refuses an answer with a value outside these three; a new value will come with a new capability. 'reload_plugins_refuse_if_busy_v1' = the reload_plugins control request honors refuse_if_busy; a CLI that does not advertise this may ignore the field and serve the request in a turn too. 'rewind_replaces_restart_v1' = the rewind_conversation control request honors replaces_restart; a CLI that does not advertise this ignores the key and only cuts. 'rewind_replaces_restart_v2' = such a request also ends the background commands that the removed messages started. 'rewind_refuse_if_open_elsewhere_v1' = the rewind_conversation control request honors refuse_if_open_elsewhere. 'rewind_if_unanswered_v1' = the rewind_conversation control request honors if_unanswered. Absent on older CLIs.
      */
     capabilities?: string[];
 
@@ -7169,6 +7523,7 @@ export declare type SDKTaskNotificationMessage = {
     type: 'system';
     subtype: 'task_notification';
     task_id: string;
+
     /**
      * Id of one run of the task: equal on every task_* event, background_tasks_changed entry and saved notification (its origin.runId) of that run. A resumed task keeps its task_id and gets a new one. The run ids of one task sort, by plain string comparison, in the order the runs opened; a frame that names a run sorting before the one a reader shows is late. Nothing else about the format is promised. Absent for a task this process did not register, and from CLIs that predate it.
      */
@@ -7226,6 +7581,7 @@ export declare type SDKTaskProgressMessage = {
     type: 'system';
     subtype: 'task_progress';
     task_id: string;
+
     /**
      * Id of one run of the task: equal on every task_* event, background_tasks_changed entry and saved notification (its origin.runId) of that run. A resumed task keeps its task_id and gets a new one. The run ids of one task sort, by plain string comparison, in the order the runs opened; a frame that names a run sorting before the one a reader shows is late. Nothing else about the format is promised. Absent for a task this process did not register, and from CLIs that predate it.
      */
@@ -7260,6 +7616,7 @@ export declare type SDKTaskStartedMessage = {
     type: 'system';
     subtype: 'task_started';
     task_id: string;
+
     /**
      * Id of one run of the task: equal on every task_* event, background_tasks_changed entry and saved notification (its origin.runId) of that run. A resumed task keeps its task_id and gets a new one. The run ids of one task sort, by plain string comparison, in the order the runs opened; a frame that names a run sorting before the one a reader shows is late. Nothing else about the format is promised. Absent for a task this process did not register, and from CLIs that predate it.
      */
@@ -7271,7 +7628,7 @@ export declare type SDKTaskStartedMessage = {
      */
     subagent_type?: string;
     /**
-     * Whether the task was registered in the background (true) or in the foreground with the spawning tool call blocking on it (false). A resumed subagent is always registered in the background. A later move to the background arrives as task_updated patch.is_backgrounded. Set for local_agent and local_bash tasks.
+     * Whether the task was registered in the background (true) or in the foreground with the spawning tool call blocking on it (false). A resumed subagent is usually registered in the background. A later move to the background arrives as task_updated patch.is_backgrounded. Set for local_agent and local_bash tasks.
      */
     is_backgrounded?: boolean;
 
@@ -7284,6 +7641,7 @@ export declare type SDKTaskStartedMessage = {
      */
     parent_task_id?: string;
     task_type?: string;
+
     /**
      * meta.name from the workflow script (e.g. 'spec'). Only set when task_type is 'local_workflow'.
      */
@@ -7301,6 +7659,9 @@ export declare type SDKTaskStartedMessage = {
      */
     ambient?: boolean;
 
+
+
+
     uuid: UUID;
     session_id: string;
 
@@ -7310,6 +7671,7 @@ export declare type SDKTaskUpdatedMessage = {
     type: 'system';
     subtype: 'task_updated';
     task_id: string;
+
     /**
      * Id of one run of the task: equal on every task_* event, background_tasks_changed entry and saved notification (its origin.runId) of that run. A resumed task keeps its task_id and gets a new one. The run ids of one task sort, by plain string comparison, in the order the runs opened; a frame that names a run sorting before the one a reader shows is late. Nothing else about the format is promised. Absent for a task this process did not register, and from CLIs that predate it.
      */
@@ -7324,6 +7686,9 @@ export declare type SDKTaskUpdatedMessage = {
         total_paused_ms?: number;
         error?: string;
         is_backgrounded?: boolean;
+
+
+
 
     };
     uuid: UUID;
@@ -7368,6 +7733,7 @@ export declare type SDKToolProgressMessage = {
         error_category: string;
     };
     description?: string;
+
 };
 
 export declare type SDKToolUseSummaryMessage = {
@@ -7507,6 +7873,8 @@ export declare type SDKUserMessage = {
 
 
 
+
+
     /**
      * When false, the message is appended to the transcript without triggering an assistant turn. It will be merged into the next user message that does query.
      */
@@ -7517,10 +7885,15 @@ export declare type SDKUserMessage = {
     timestamp?: string;
 
 
+
     /**
-     * The client composed this turn from content the user did not type; the CLI delivers its text as written, with no `@path` file-mention expansion and no slash-command dispatch. On current CLIs the turn-start attachment pass is skipped as a whole: `@server:resource` MCP mentions are not expanded either, and the prompt is sent without the context the CLI normally attaches alongside it (nested `CLAUDE.md` and rules files, skill and tool listings, reminders); the pass the CLI runs between tool calls is unaffected.
+     * The client composed this turn from content the user did not type; the CLI delivers its text as written, with no `@path` file-mention expansion and no slash-command dispatch. On current CLIs the turn-start attachment pass is skipped as a whole: `@server:resource` MCP mentions are not expanded either, and the prompt is sent without the context the CLI normally attaches alongside it (nested `CLAUDE.md` and rules files, skill and tool listings, reminders); the pass the CLI runs between tool calls is unaffected. A `/name` in the text does not count as the user typing it, so Claude cannot run a skill set to `disable-model-invocation` or `user-invocable-only` on the strength of it. `claude -p --cloud` does not pass this field on.
      */
     client_composed?: true;
+
+
+
+
 
 
 
@@ -7628,6 +8001,8 @@ export declare type SDKUserMessageReplay = {
 
 
 
+
+
     /**
      * When false, the message is appended to the transcript without triggering an assistant turn. It will be merged into the next user message that does query.
      */
@@ -7638,10 +8013,15 @@ export declare type SDKUserMessageReplay = {
     timestamp?: string;
 
 
+
     /**
-     * The client composed this turn from content the user did not type; the CLI delivers its text as written, with no `@path` file-mention expansion and no slash-command dispatch. On current CLIs the turn-start attachment pass is skipped as a whole: `@server:resource` MCP mentions are not expanded either, and the prompt is sent without the context the CLI normally attaches alongside it (nested `CLAUDE.md` and rules files, skill and tool listings, reminders); the pass the CLI runs between tool calls is unaffected.
+     * The client composed this turn from content the user did not type; the CLI delivers its text as written, with no `@path` file-mention expansion and no slash-command dispatch. On current CLIs the turn-start attachment pass is skipped as a whole: `@server:resource` MCP mentions are not expanded either, and the prompt is sent without the context the CLI normally attaches alongside it (nested `CLAUDE.md` and rules files, skill and tool listings, reminders); the pass the CLI runs between tool calls is unaffected. A `/name` in the text does not count as the user typing it, so Claude cannot run a skill set to `disable-model-invocation` or `user-invocable-only` on the strength of it. `claude -p --cloud` does not pass this field on.
      */
     client_composed?: true;
+
+
+
+
 
 
 
@@ -7674,6 +8054,7 @@ export declare type SDKUserMessageReplay = {
     isReplay: true;
 
     file_attachments?: unknown[];
+
 
 };
 
@@ -7708,6 +8089,7 @@ export declare type SessionCronSummary = {
      * Prompt text submitted when the cron fires. Capped at 1000 chars; clipped values append an in-string "… [+N chars]" marker.
      */
     prompt: string;
+
 
 };
 
@@ -7960,6 +8342,119 @@ export declare type SessionSummaryEntry = {
     data: Record<string, unknown>;
 };
 
+/** @alpha */
+export declare type SessionsWatch = {
+    start(): void;
+    stop(): void;
+    readonly state: SessionsWatchState;
+    /** Whether a connection made now would be told what it missed. */
+    readonly canResume: boolean;
+    /** By the wall clock. */
+    readonly lastByteAt: number;
+};
+
+/**
+ * The two calls behind sessionsWatch.ts, made with the account's login (the
+ * server refuses an environment secret or a worker's token). Both answer with
+ * the status instead of throwing on one.
+ * @alpha
+ */
+export declare type SessionsWatchApi = {
+    /** `GET /v1/code/sessions?limit=1`, for the resume token a connect must present; the list is discarded. */
+    mintResumeToken(accessToken: string, signal: AbortSignal): Promise<{
+        status: number;
+        resumeToken?: string;
+        retryAfterMs?: number;
+    }>;
+    /** `GET /v1/code/sessions/watch`: for `onlySessionId` alone, or else for every session and `host_requests` notices too. `body` is set on a 200 event stream only, and is the caller's to destroy; `hostRequestsNotices` says whether the server answered that it sends them on this connection (`X-Ccr-Notices` lists `host_requests`). */
+    open(accessToken: string, resumeToken: string, signal: AbortSignal, onlySessionId?: string): Promise<{
+        status: number;
+        retryAfterMs?: number;
+        body?: Readable;
+        hostRequestsNotices?: boolean;
+    }>;
+};
+
+/** @alpha */
+export declare type SessionsWatchDeps = {
+    api: SessionsWatchApi;
+    /** The account's login, refreshed by its owner when it has expired. The watch never forces a refresh. */
+    getAccessToken(): Promise<string | undefined> | string | undefined;
+    clock: {
+        now(): number;
+        monotonicNow(): number;
+        setTimeout(fn: () => void, ms: number, options?: {
+            unref?: boolean;
+        }): () => void;
+    };
+    /** In [0, 1). */
+    random: () => number;
+    timing?: SessionsWatchTiming;
+    log(line: string, options?: {
+        level: 'error';
+    }): void;
+    /** A listener or the watch itself threw, which neither is expected to. */
+    onListenerError(err: unknown): void;
+    onFrame(frame: SessionsWatchFrame): void;
+    /** Someone is browsing the folders of the host that serves `environmentId`, which may be another of this account's hosts. Repeats while they wait. */
+    onHostRequestsNotice(notice: {
+        environmentId: string;
+    }): void;
+    /** At each connection the server accepts: whether its answer said it sends browse notices. False when the answer says nothing, as from an older server or one that will not send them to this login. */
+    onNoticeOffer(offered: boolean): void;
+    /** A frame that should have been usable failed validation. */
+    onDroppedFrame(): void;
+    /** `end` is what ended the previous attempt, when one did. With `connecting` it is only ever `slept`: the machine slept past the time this attempt was due. */
+    onStateChange(to: SessionsWatchState, end?: SessionsWatchEnd): void;
+};
+
+/** @alpha */
+export declare type SessionsWatchEnd = 'closed' | 'closed_before_sync' | 'connect_timeout' | 'silent' | 'slept' | 'no_sync' | 'not_offered' | 'auth' | 'token_expired' | 'rate_limited' | 'http_retryable' | 'network' | 'http_unexpected' | 'resume_token_unusable' | 'not_event_stream' | 'oversized_frame';
+
+/**
+ * An `added` or `changed` frame, reduced to what a poller needs.
+ * @alpha
+ */
+export declare type SessionsWatchFrame = {
+    sessionId: string;
+    environmentId: string | undefined;
+    archived: boolean;
+    active: boolean;
+    lastEventAt: string | undefined;
+    /** Changes when something happened in the session; the same on a frame that only repeats or renames it. */
+    fingerprint: string;
+    /** The session's standing request to use a folder, named by that folder's environment. */
+    toolHostRequest?: {
+        environmentId: string;
+        requestedAt: string;
+    };
+    /** When the session last found only computers that wait for their owner's answer, and those folders' environments. */
+    toolHostWanted?: {
+        at: string;
+        environmentIds: string[];
+    };
+};
+
+/**
+ * `parked`: refused, or failing in a way a retry cannot cure. The next attempt is a long way off.
+ * @alpha
+ */
+export declare type SessionsWatchState = 'off' | 'connecting' | 'connected' | 'backoff' | 'parked';
+
+/**
+ * How long the watch waits. Left out, it waits as `claude remote-control` does.
+ * @alpha
+ */
+export declare type SessionsWatchTiming = {
+    backoffMinMs: number;
+    reconnectSpreadMs: number;
+    authRetryMs: number;
+    /** How soon the resume token may be read again after a read that brought none, as on a network that is not up yet after a wake. */
+    failedMintMs: number;
+    /** After this many endings that a retry cannot cure, with no connection in between, the watch parks. */
+    unexpectedEndings: number;
+};
+
 /**
  * AUTO-GENERATED - DO NOT EDIT
  *
@@ -8124,7 +8619,7 @@ export declare interface Settings {
          */
         disableBypassPermissionsMode?: 'disable';
         /**
-         * Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about in every mode, and the sandbox, where it is on, denies such reads.
+         * Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about (in auto mode, the classifier may decide instead), and the sandbox, where it is on, denies such reads.
          */
         blockReadsOutsideWorkingDirectories?: boolean;
 
@@ -8133,11 +8628,11 @@ export declare interface Settings {
          */
         blockWritesOutsideWorkingDirectories?: boolean;
         /**
-         * For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories lets through beside the working directories. It allows nothing: an allow rule, the permission mode or the user still decides each read, as with that setting off, and a shell command that hands such a path to a program is still asked about unless a Read allow rule covers it. The paths do not become working directories, so blockWritesOutsideWorkingDirectories refuses writes to them, and they are not told to MCP servers or to the model. Each path counts as written: a link in it is not followed and a pattern is not expanded, so list every spelling that a read may arrive by. Ignored: an entry that starts with ~, has a ".." segment or has white space at either end (as written or once normalized), a relative or network path, and the root of a filesystem. Does not change what sandboxed commands may read (sandbox.filesystem.allowRead does).
+         * For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories lets through beside the working directories. It allows nothing: an allow rule, the permission mode or the user still decides each read, as with that setting off, and a shell command that hands such a path to a program is still asked about (in auto mode, the classifier may decide instead) unless a Read allow rule covers it. The paths do not become working directories, so blockWritesOutsideWorkingDirectories refuses writes to them, and they are not told to MCP servers or to the model. Each path counts as written: a link in it is not followed and a pattern is not expanded, so list every spelling that a read may arrive by. Ignored: an entry that starts with ~, has a ".." segment or has white space at either end (as written or once normalized), a relative or network path, and the root of a filesystem. Does not change what sandboxed commands may read (sandbox.filesystem.allowRead does).
          */
         blockReadsExemptPaths?: string[];
         /**
-         * For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths of working directories, each spelled exactly as it is passed, letter case included (the session folder, --add-dir, permissions.additionalDirectories). To decide what lies inside a listed working directory, Claude Code takes it as written and follows no link at it, so a link that later stands in its place gives the file tools no access to where the link leads. List real paths: the files of a listed path that runs through a link count as outside the working directories, because where they really are lies outside it. List a mapped network drive by its drive-letter path: Claude Code still derives the UNC form of that path by itself and adds it, as for any mapped drive. A file path that is itself spelled as a UNC path is judged as written, so a link on the share is not seen by that spelling. It adds no working directory and allows nothing. Once listed, a path stays so until the process ends, also if later settings leave it out. Ignored: an entry that is not already normalized (a relative path, one that starts with ~, a ".." segment, a separator at its end unless it is a filesystem root, forward slashes on Windows, white space at either end). Does not change what sandboxed commands may write.
+         * For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths of working directories, each spelled exactly as it is passed, letter case included (the session folder, --add-dir, permissions.additionalDirectories). To decide what lies inside a listed working directory, Claude Code takes it as written and follows no link at it, so a link that later stands in its place gives the file tools no access to where the link leads. List real paths: the files of a listed path that runs through a link count as outside the working directories, because where they really are lies outside it. List a mapped network drive by its drive-letter path: Claude Code still derives the UNC form of that path by itself and adds it, as for any mapped drive. A file path that is itself spelled as a UNC path is judged as written, so a link on the share is not seen by that spelling. It adds no working directory and allows nothing. Once listed, a path stays so until the process ends, also if later settings leave it out. White space at either end of an entry is dropped, as it is from the path of the working directory, and a separator or "." that this leaves at its end goes too, so the path without them is what is held. Ignored: an entry that is not otherwise normalized (a relative path, one that starts with ~, a ".." segment, a separator at its end with no white space after it, unless it is a filesystem root, forward slashes on Windows). Does not change what sandboxed commands may write.
          */
         workingDirectoriesAsGiven?: string[];
         /**
@@ -8176,7 +8671,7 @@ export declare interface Settings {
      */
     availableModels?: string[];
     /**
-     * When true and availableModels is a non-empty array, the Default model selection is also constrained: if the default model for the user tier is not in availableModels, Default resolves to the first allowed availableModels entry instead. Has no effect when availableModels is unset or an empty array. Typically set in managed settings by enterprise administrators.
+     * When true and availableModels is a non-empty array, the Default model selection is also constrained: if the default model for the user tier is not in availableModels, Default resolves to the model it replaced as default if that is allowed, or else to the first allowed availableModels entry. Has no effect when availableModels is unset or an empty array. Typically set in managed settings by enterprise administrators.
      */
     enforceAvailableModels?: boolean;
     /**
@@ -8597,7 +9092,7 @@ export declare interface Settings {
      */
     disableSkillShellExecution?: boolean;
     /**
-     * Windows only. Set to true to keep every Bash command in a single argument to bash, so that endpoint security tools that match text in process command lines see it whole. Otherwise Claude Code may split a long command over several arguments. With true, a command of about 7,000 characters or more, or fewer if it is full of quotes, may reach bash cut short, and then usually fails with a syntax error. Only honored from managed settings; ignored in user, project, local and --settings sources.
+     * Windows only. Set to true to keep every Bash command in a single argument to bash, so that endpoint security tools that match text in process command lines see it whole. Otherwise Claude Code may split a long command over several arguments, and a very long one over several bash processes, of which the last runs it. With true, a command of about 7,000 characters or more, or fewer if it is full of quotes, may reach bash cut short, and then usually fails with a syntax error. Only honored from managed settings; ignored in user, project, local and --settings sources.
      */
     disableWindowsBashCommandSplit?: boolean;
     /**
@@ -9998,6 +10493,12 @@ export declare interface Settings {
      */
     pluginSuggestionMarketplaces?: string[];
     /**
+     * Moves users from one plugin id to another: { "<plugin>\@<old-marketplace>": "<plugin>\@<new-marketplace>" }. A user who has the old id enabled (or turned off) is treated as having done so to the new one: the enabledPlugins entry and plugin options in the user's own settings files move to the new id once it is on this machine (a repository's files are left alone), the old copy is no longer loaded, and, where the user's own or managed settings enabled the old id, the new id is fetched and the move made at the next session start, by the next full plugin load (/reload-plugins), or, in a running session whose old copy no longer loads, by that session's next plugin reload; until then the old id keeps loading where its marketplace is still allowed and still lists it (a full load whose fetch of the new id fails loads neither id that time, every start under CLAUDE_CODE_SYNC_PLUGIN_INSTALL too while it keeps failing; one where only a repository's settings turn the old id on keeps the old id until the user installs the new one, unless the new marketplace is a folder on this machine that holds it). The new marketplace must be registered from the source managed settings declare under that name in extraKnownMarketplaces (or be an official Anthropic marketplace), be allowed by strictKnownMarketplaces and blockedMarketplaces when those are set, and list the plugin; until then the entry is left as it is. Where both ids are set, the one set at the higher scope decides, so a user's false on the new id does not undo a managed true on the old one (a managed false on the old id stays there, as a block). Set the new id in managed enabledPlugins too. Until then, in a session where only managed plugins' hooks may run (allowManagedHooksOnly, --safe-mode, --bare, a disableAllHooks set outside managed settings, or a host that runs hooks elsewhere), a plugin that managed enabledPlugins enables keeps its old id, loading and updating from its old marketplace as before with its hooks running, while its old copy is on this machine and that marketplace is one managed settings declare, allow and that still lists it. Other plugins redirected out of that marketplace whose old copies are on this machine stay with it, and where a user also enabled the new id both ids load and what its hooks save meanwhile stays under the old id. If any of these is not so, the plugin is moved and its hooks do not run in such a session, since they count as the user's own. Blocking the old marketplace makes it move. Without the new id in managed enabledPlugins the plugin also would not stay on once the redirect is removed. Managed pluginConfigs are not rewritten: an entry under the old id also applies to the new id only while a settings file still names the old id, so set them for the new id too. An id listed in managed prependPlugins or appendPlugins is not redirected: to move such a plugin, put the new id in place of the old one in those keys and in enabledPlugins. Write the final id: an entry whose target is itself redirected is ignored. Redirect a plugin together with its dependencies and the plugins that depend on it; the new marketplace must list each dependency under the name the plugin declares. A plugin left depending on the old id does not load (a dependency error). Secrets and the plugin's data folder stay under the old id; what the plugin's hooks saved with $.store is copied to the new id the first time a load serves the new id, unless the new id already has saved data. Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json); ignored in user, project and local settings and in a settings document a launching application passes with --managed-settings.
+     */
+    pluginRedirects?: {
+        [k: string]: string;
+    };
+    /**
      * Force a specific login method: "claudeai" for a Claude subscription (individual, Team, or Enterprise plans), "console" for Console billing, "gateway" for the Cloud gateway OIDC device flow
      */
     forceLoginMethod?: 'claudeai' | 'console' | 'gateway';
@@ -10010,11 +10511,17 @@ export declare interface Settings {
      */
     gatewayInternalNetworks?: string[];
     /**
+     * The identity provider that people sign in to, with /login or claude auth login, for the gateway that ANTHROPIC_BASE_URL names in the same managed settings' env. The provider's token is then the only credential that Claude Code sends there, in place of an API key, auth token, apiKeyHelper or claude.ai login. Takes the value of Claude Desktop's inferenceIdpOidc: an object with clientId, and issuer (or authorizationUrl and tokenUrl), and optional scopes, bearerTokenType ("id_token", the default, or "access_token"), appendOfflineAccess, resource, redirectHost and redirectPort. The provider must allow http://127.0.0.1:<port>/gateway-sign-in/callback, which is not Claude Desktop's address. The port changes at each sign-in unless redirectPort sets it. Honored only from MDM or managed-settings.json; ignored in user, project and remote-delivered settings, and in a policy helper's output.
+     */
+    inferenceIdpOidc?: {
+        [k: string]: unknown;
+    };
+    /**
      * Controls whether the SDK parent tier (Options.managedSettings / --managed-settings) layers under this admin tier. "first-wins" (the default, except in a gateway session Claude Desktop's Code tab launched, where "merge" is): parent is dropped — admin tiers are the only policy source. "merge": parent's restrictive-only-filtered settings union under the admin winner. Has no effect when no admin tier exists (parent applies as the sole policy tier, still filtered restrictive-only).
      */
     parentSettingsBehavior?: 'first-wins' | 'merge';
     /**
-     * Controls how the managed settings sources compose. "first-wins" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. "merge": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl and gatewayInternalNetworks, allowNestedModelAccessUnderForceLogin, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge.
+     * Controls how the managed settings sources compose. "first-wins" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. "merge": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl, gatewayInternalNetworks and inferenceIdpOidc, allowNestedModelAccessUnderForceLogin, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge.
      */
     managedSourcesBehavior?: 'first-wins' | 'merge';
     /**
@@ -10072,6 +10579,10 @@ export declare interface Settings {
         allowUnsandboxedCommands?: boolean;
         network?: {
             /**
+             * macOS only. "everything" turns the sandbox on unless enabled is false. It holds sandboxed commands, WebFetch, Claude in Chrome, language servers and plugin programs to network.allowedDomains. Hook commands, MCP servers and sign-in helpers are not held. Unless managed settings set this key, the hooks modules of managed plugins are not held either. Where they do set it, only managed deny and ask rules stop the requests of those modules to a host that managed settings allow. Anything else is refused at once, and you are asked on a prompt that does not block. A yes has Claude try again. A WebFetch allow rule with a wildcard in its last two labels, such as domain:* or domain:*.com, adds no host, except a managed one under allowManagedDomainsOnly. Computer use is off. Cloud sessions are held only on a self-hosted runner, and Claude Desktop's own tools may not be held. A program has to use the proxy in HTTPS_PROXY (Node 22.21 or later, or 24.5 or later). Takes effect at the next start. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Default: "commands"
+             */
+            covers?: 'commands' | 'everything';
+            /**
              * Domains sandboxed commands may reach without a prompt (wildcards such as *.example.com supported). Merged with WebFetch(domain:…) allow rules and across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings supply it.
              */
             allowedDomains?: string[];
@@ -10080,7 +10591,134 @@ export declare interface Settings {
              */
             deniedDomains?: string[];
             /**
-             * When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist.
+             * What sandboxed commands may reach without a prompt: whole domains and parts of one. Other requests to a domain that only narrower entries name are asked about, even if allowedDomains has it. It opens nothing on this computer. macOS only: on Linux and Windows only a deny of a whole domain counts, so use allowedDomains there. Each entry is a domain, or an object with a domain and what it covers there. A read is a GET or HEAD request with no body, and anything else is a write. A deny beats an ask, and an ask beats an allow, in any order and from any settings. A rule on some requests needs network.tlsTerminate from the start of the session: without it, or where tlsTerminate.excludeDomains covers the domain, the whole domain is refused. If it is set mid-session, an ask rule may prompt for the whole domain until a restart. A connection to such a domain that can't be read, such as SSH, is asked about, or refused where a deny rule names the domain. For git, see network.trustGitOverSsh. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. With network.allowManagedDomainsOnly, only managed settings supply it.
+             */
+            allow?: (string | {
+                /**
+                 * One domain or several, each written as in allowedDomains.
+                 */
+                domain: string | [string, ...string[]];
+                /**
+                 * Allows reads alone. Default: reads and writes.
+                 */
+                access?: 'read';
+                /**
+                 * Which requests, such as "/api/**". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.
+                 */
+                path?: string | [string, ...string[]];
+                /**
+                 * A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.
+                 */
+                when?: string;
+            })[];
+            /**
+             * What is refused until you allow it on a prompt. With network.covers "everything", an app on the Agent SDK is asked through canUseTool about a domain that is listed here only as a whole. With strictAllowlist or allowManagedDomainsOnly, or where nobody can be asked, it stays refused. On macOS, the rules in a .claude/settings.json that sets network.covers to "everything" count only while it or another source with that value is in effect, and under another source they hold commands only if HTTPS inspection is set or the session started with it. One on a whole domain always counts. Written as network.allow is. Merged from all settings sources.
+             */
+            ask?: (string | {
+                /**
+                 * One domain or several, each written as in allowedDomains. A * can stand anywhere.
+                 */
+                domain: string | [string, ...string[]];
+                /**
+                 * Leaves reads alone. Default: reads and writes.
+                 */
+                access?: 'write';
+                /**
+                 * Which requests, such as "/api/**". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.
+                 */
+                path?: string | [string, ...string[]];
+                /**
+                 * A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.
+                 */
+                when?: string;
+                /**
+                 * What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own.
+                 */
+                unless?: (string | {
+                    domain?: string | [string, ...string[]];
+                    /**
+                     * Which requests, such as "/api/**". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.
+                     */
+                    path?: string | [string, ...string[]];
+                    /**
+                     * A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.
+                     */
+                    when?: string;
+                    /**
+                     * Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused.
+                     */
+                    mutations?: string[];
+                })[];
+                /**
+                 * Why, for Claude and for the prompt, which shows the first sentence.
+                 */
+                reason?: string;
+                /**
+                 * ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session.
+                 */
+                yesLasts?: 'request' | 'session';
+                /**
+                 * ask only, with access or path: a yes covers every HTTPS request with the same host and method under this path, with any query. A * alone stands for the one segment asked about, so "/buckets/*" asks once for each bucket. The longest match counts. Ignored where a different rule also asks, and with yesLasts "request" or mutations. Default: one URL, query included.
+                 */
+                yesCovers?: string | [string, ...string[]];
+            })[];
+            /**
+             * What is always refused. A domain alone is the same as one in deniedDomains. Written as network.allow is. Merged from all settings sources.
+             */
+            deny?: (string | {
+                /**
+                 * One domain or several, each written as in allowedDomains. A * can stand anywhere.
+                 */
+                domain: string | [string, ...string[]];
+                /**
+                 * Leaves reads alone. Default: reads and writes.
+                 */
+                access?: 'write';
+                /**
+                 * Which requests, such as "/api/**". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.
+                 */
+                path?: string | [string, ...string[]];
+                /**
+                 * A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.
+                 */
+                when?: string;
+                /**
+                 * What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own.
+                 */
+                unless?: (string | {
+                    domain?: string | [string, ...string[]];
+                    /**
+                     * Which requests, such as "/api/**". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path.
+                     */
+                    path?: string | [string, ...string[]];
+                    /**
+                     * A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request.
+                     */
+                    when?: string;
+                    /**
+                     * Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused.
+                     */
+                    mutations?: string[];
+                })[];
+                /**
+                 * Why, for Claude and for the prompt, which shows the first sentence.
+                 */
+                reason?: string;
+                /**
+                 * ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session.
+                 */
+                yesLasts?: 'request' | 'session';
+                /**
+                 * ask only, with access or path: a yes covers every HTTPS request with the same host and method under this path, with any query. A * alone stands for the one segment asked about, so "/buckets/*" asks once for each bucket. The longest match counts. Ignored where a different rule also asks, and with yesLasts "request" or mutations. Default: one URL, query included.
+                 */
+                yesCovers?: string | [string, ...string[]];
+            })[];
+            /**
+             * macOS only: git hosts, each an exact host and port such as "github.com:22", where the network rules judge git over SSH by repository. It allows no host by itself. A fetch counts as one POST to git-upload-pack under the repository's path, and a push or a Git LFS upload as one to git-receive-pack. The sandbox runs ssh itself, with only the git command that it checked. Where it cannot, such as behind another proxy or for a rule that reads headers, the connection is asked about. A deny rule on the host and port still refuses all SSH there. List only a host where a repository has the same path over SSH, with or without a leading slash, as over HTTPS: GitHub and GitLab.com do, and Bitbucket Data Center and a plain SSH server don't. An entry counts only if each settings source with rules on that host lists it too, or is overridden by one that does. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.
+             */
+            trustGitOverSsh?: string[];
+            /**
+             * When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. With network.covers: "everything", WebFetch is denied an unlisted host too, even with a WebFetch(domain:*) allow rule. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist.
              */
             strictAllowlist?: boolean;
             /**
@@ -10088,7 +10726,7 @@ export declare interface Settings {
              */
             allowManagedDomainsOnly?: boolean;
             /**
-             * macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
+             * macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Where the sandbox limits only the network, the path of Listeners in the folder "/var/run/com.apple.launchd.*" (under /tmp on older macOS) names the system SSH agent. Commands can then use its keys and, where /usr/local/lib is writable, have it run code outside the sandbox. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
              */
             allowUnixSockets?: string[];
             /**
@@ -10096,27 +10734,43 @@ export declare interface Settings {
              */
             allowAllUnixSockets?: boolean;
             /**
-             * macOS only: If true, sandboxed commands can bind to localhost ports. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies).
+             * macOS only: If true, sandboxed commands can bind to localhost ports. Under covers "everything", localhost then counts as an allowed host too, unless it is denied or the host list is locked. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies).
              */
             allowLocalBinding?: boolean;
+            /**
+             * macOS only: localhost TCP ports that sandboxed commands can connect to directly. The sandbox does not filter what the program on that port does for them. A local address in network.deniedDomains closes the port. Read from managed settings alone under strictAllowlist, allowManagedDomainsOnly or a managed allowLocalBinding of false. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.
+             */
+            allowLocalPorts?: number[];
             /**
              * macOS only: Additional XPC/Mach service names to allow looking up. Supports trailing-wildcard prefix matching (e.g., "com.apple.CoreSimulator.*"). Needed for tools that communicate via XPC such as the iOS Simulator or Playwright. Each entry lets sandboxed commands reach services outside the sandbox, and the sandbox does not confine what those services do for them. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
              */
             allowMachLookup?: string[];
             /**
-             * Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it.
+             * Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers "everything" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead.
              */
             httpProxyPort?: number;
             /**
-             * Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it.
+             * Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers "everything" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead.
              */
             socksProxyPort?: number;
             /**
-             * [EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored.
+             * [EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox.
              */
             tlsTerminate?: {
                 caCertPath?: string;
                 caKeyPath?: string;
+                /**
+                 * Hosts whose HTTPS is left as it is, for programs that pin certificates or present their own. Ignored on native Windows.
+                 */
+                excludeDomains?: string[];
+                /**
+                 * Inspect HTTPS only where a network rule has to read or ask about requests (denyWrite on a whole host too), or a masked credential can be sent (with no injectHosts, all of allowedDomains). Other allowed hosts pass through, so WebSockets and programs with their own certificate authorities work there. Their Host header is not checked, so a command can reach another host on the same servers, even one with rules. Programs that use the sandbox certificate bundle need any private certificate authority of those hosts in extraCaCertPaths. On macOS this setting has programs built with Go 1.27 or later use that bundle in place of the keychain. Where managed settings set sandbox.network, only they can turn this on (or project settings, where their tlsTerminate counts). Default: false. Ignored on native Windows.
+                 */
+                onlyWhereNeeded?: boolean;
+                /**
+                 * PEM files of certificate authorities that sandboxed commands trust too. Ignored on native Windows.
+                 */
+                extraCaCertPaths?: string[];
             };
         };
         filesystem?: {
@@ -10141,7 +10795,35 @@ export declare interface Settings {
              */
             allowManagedReadPathsOnly?: boolean;
             /**
-             * macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem; network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to false, so sandboxed commands keep going through the permission flow unless it is set to true. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, list any sandbox.credentials.files deny entry, or set sandbox.credentials.preset to "standard", only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on.
+             * Paths that sandboxed commands may write, each a path or { "path": … }. The same as allowWrite. It has no access, because files can be read unless a deny covers them. It opens nothing that a deny covers: only allowRead does, for reads.
+             */
+            allow?: (string | {
+                path: string | [string, ...string[]];
+            })[];
+            /**
+             * Paths that sandboxed commands may not read or write, each a path or { "path": …, "access": "write" }, which leaves reads alone. Like denyRead and denyWrite, but on Linux nothing that may be written inside such a path can be read either.
+             */
+            deny?: (string | {
+                path: string | [string, ...string[]];
+                access?: 'write';
+            })[];
+            /**
+             * Paths that stay closed to sandboxed commands until you allow them on a prompt, written as in deny. The prompt comes after a command failed on the path and its words or its error name it. Otherwise, on Windows, or where nobody can be asked, the path stays closed. A yes opens the path for reading and writing, but one to a project's entry lasts for the session and opens no more than would be open without the entry. A deny beats an ask, and an ask beats an allow.
+             */
+            ask?: (string | {
+                path: string | [string, ...string[]];
+                access?: 'write';
+                /**
+                 * Why, for the prompt. Not shown from a project.
+                 */
+                reason?: string;
+                /**
+                 * A yes is never saved, and covers this session.
+                 */
+                yesLasts?: 'session';
+            })[];
+            /**
+             * macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem (under network.covers "everything", with the exceptions that limits "network" has); network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to false, so sandboxed commands keep going through the permission flow unless it is set to true. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, list any sandbox.credentials.files deny entry, or set sandbox.credentials.preset to "standard", only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on.
              */
             disabled?: boolean;
         };
@@ -10287,7 +10969,11 @@ export declare interface Settings {
          */
         allowAppleEvents?: boolean;
         /**
-         * Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With allowManagedExcludedCommandsOnly, only managed settings supply it.
+         * What the sandbox holds commands in. "all" is the full sandbox. "network" is macOS only: commands are held in what could reach the network, and files are open, except for the native install, configuration and private folders of Claude Code, filesystem.denyRead, denyWrite and Read and Edit deny rules. Where there are managed settings, --settings and user settings cannot set "network". Otherwise it is read from --settings if that sets it, else from user settings. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Files stay closed where any settings say "all", list credentials.files, set credentials.preset or blockReadsOutsideWorkingDirectories, or where --settings sets enabled without it. Default: "all"
+         */
+        limits?: 'all' | 'network';
+        /**
+         * Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With allowManagedExcludedCommandsOnly, only managed settings supply it. With network.covers: "everything", an entry lifts only the file and credential limits of a Bash command, which stays behind the network filter.
          */
         excludedCommands?: string[];
         /**
@@ -10316,7 +11002,7 @@ export declare interface Settings {
      */
     feedbackSurveyRate?: number;
     /**
-     * Model-drafted feedback (the SendFeedback tool). "notify" (default) shows a one-line notice when a draft is queued; "quiet" shows only the footer counter; "off" disables the tool entirely so drafts are never queued.
+     * Deprecated: Claude no longer drafts feedback. Settings that hold it still load.
      */
     feedbackDrafts?: 'notify' | 'quiet' | 'off';
     /**
@@ -10380,6 +11066,7 @@ export declare interface Settings {
         color?: string;
         [k: string]: unknown;
     };
+
     /**
      * Whether /rename updates the terminal tab title (defaults to true). Set to false to keep auto-generated topic titles.
      */
@@ -10441,7 +11128,7 @@ export declare interface Settings {
      */
     advisorModel?: string;
     /**
-     * When true, fast mode is enabled. When absent or false, fast mode is off. On Vertex a saved value is ignored: use /fast each session.
+     * When true, fast mode is enabled. When absent or false, fast mode is off. On Google Cloud a saved value is ignored: use /fast each session.
      */
     fastMode?: boolean;
     /**
@@ -10747,7 +11434,7 @@ export declare interface Settings {
      */
     daemonColdStart?: 'transient' | 'ask';
     /**
-     * Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts.
+     * Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts. Unset in an Agent SDK session that has CLAUDE_CONFIG_DIR set and loads no user settings: messages from sessions of another config directory are refused.
      */
     crossSessionInbound?: 'accept' | 'hold' | 'refuse';
 
@@ -10780,7 +11467,7 @@ export declare interface Settings {
          */
         allow?: string[];
         /**
-         * Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. Include the literal string "$defaults" to inherit the built-in rules at that position.
+         * Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. Include the literal string "$defaults" to inherit the built-in rules at that position. With permissions.blockReadsOutsideWorkingDirectories on, the classifier may decide the shell commands that setting asks about, and Claude Code then adds a rule about them here.
          */
         soft_deny?: string[];
         /**
@@ -10853,6 +11540,9 @@ export declare type SlashCommand = {
      * True when the command is Claude Code's own; absent for a command defined by a user, project, plugin or MCP server. The `skills` rows of reload_skills can share a name, and there a row is marked only when /name runs Claude Code's own command. The marker describes the row's name, not its aliases: a typed alias runs a command that has it as its name, when one exists, whatever this marker says.
      */
     builtin?: boolean;
+
+
+
 
 
 };
@@ -10952,7 +11642,10 @@ export declare interface SpareProcess extends AsyncDisposable {
 export declare interface SpawnedProcess {
     /** Writable stream for sending data to the process stdin */
     stdin: Writable;
-    /** Readable stream for receiving data from the process stdout */
+    /**
+     * Readable stream for receiving data from the process stdout. Every message
+     * must end with a newline; a last line without one is ignored.
+     */
     stdout: Readable;
     /** Whether the process has been killed */
     readonly killed: boolean;
@@ -11016,8 +11709,8 @@ export declare interface SpawnOptions {
      * Abort signal for cancellation.
      *
      * This is a **forwarded** signal owned by `ProcessTransport`, not the
-     * caller's `Options.abortController.signal` directly. It aborts only
-     * after the SDK's graceful-close path has run: stdin EOF →
+     * caller's `Options.abortController.signal` directly. After you abort, it
+     * aborts only once the SDK's graceful-close path has run: stdin EOF →
      * `GRACEFUL_EXIT_TIMEOUT_MS` (~2 s) grace window. Anything you hang on
      * it (Node `spawn({signal})` → `child.kill()`, VM/container teardown,
      * fetch cancellation) fires **after** the child has had a chance to
@@ -11029,6 +11722,13 @@ export declare interface SpawnOptions {
      * listeners fire synchronously in registration order, so it would race
      * ahead of the SDK's stdin-EOF + grace path and the CLI's
      * `gracefulShutdown` would never run.
+     *
+     * Two cases skip the grace window: the SDK refused the session at its first
+     * `initialize` (a Claude Code too old for an option you passed, say), or the
+     * query was closed or aborted before anything was written to the process. If
+     * the process is running then, the signal aborts at once on macOS and Linux
+     * and 5 s later on Windows, with the SDK's Error as `signal.reason` unless
+     * you aborted. Any other close without an abort does not abort it.
      *
      * If you need the caller's *immediate* signal (no grace), it's the
      * `AbortController` you passed to `Options.abortController` — capture
@@ -11070,7 +11770,7 @@ export declare type StopHookInput = BaseHookInput & {
     hook_event_name: 'Stop';
     stop_hook_active: boolean;
     /**
-     * Text content of the last assistant message before stopping. Avoids the need to read and parse the transcript file.
+     * Text content of the last assistant message before stopping. Avoids the need to read and parse the transcript file. With an output schema and a main agent whose `tools` list omits StructuredOutput, its first line can be the JSON answer.
      */
     last_assistant_message?: string;
     /**
@@ -11111,7 +11811,7 @@ export declare type SubagentStopHookInput = BaseHookInput & {
     agent_transcript_path: string;
     agent_type: string;
     /**
-     * Text content of the last assistant message before stopping. Avoids the need to read and parse the transcript file.
+     * Text content of the last assistant message before stopping. If the subagent ended by reporting through the SubagentHandback tool, this is that report instead. Avoids the need to read and parse the transcript file.
      */
     last_assistant_message?: string;
     /**
@@ -11205,7 +11905,7 @@ export declare type TeammateIdleHookInput = BaseHookInput & {
 /**
  * Why the query loop terminated. Unset when the loop was bypassed (local slash command).
  */
-export declare type TerminalReason = 'blocking_limit' | 'rapid_refill_breaker' | 'prompt_too_long' | 'image_error' | 'model_error' | 'api_error' | 'malformed_tool_use_exhausted' | 'aborted_streaming' | 'aborted_tools' | 'stop_hook_prevented' | 'hook_stopped' | 'tool_deferred' | 'max_turns' | 'background_requested' | 'completed' | 'budget_exhausted' | 'five_hour_line_reached' | 'structured_output_retry_exhausted' | 'tool_deferred_unavailable' | 'turn_setup_failed';
+export declare type TerminalReason = 'blocking_limit' | 'rapid_refill_breaker' | 'prompt_too_long' | 'image_error' | 'model_error' | 'api_error' | 'malformed_tool_use_exhausted' | 'aborted_streaming' | 'aborted_tools' | 'stop_hook_prevented' | 'hook_stopped' | 'tool_deferred' | 'max_turns' | 'background_requested' | 'conversation_ended' | 'completed' | 'budget_exhausted' | 'five_hour_line_reached' | 'structured_output_retry_exhausted' | 'tool_deferred_unavailable' | 'turn_setup_failed';
 
 /**
  * Claude decides when and how much to think (Opus 4.6+).
@@ -11279,6 +11979,8 @@ export declare interface Transport {
      * This also closes stdin if still open (eliminating need for endInput)
      */
     close(): void;
+    /** close() with no graceful-exit wait, for a session the SDK refuses with `reason`. */
+    closeNow?(reason: Error): void;
     /**
      * Check if transport is ready for communication
      */
@@ -11338,7 +12040,7 @@ export declare function unarchiveSession(_sessionId: string, _options?: SessionM
 
 /**
  * Messages meaning "a usage limit was genuinely reached" — the error-path
- * outputs of getLimitReachedText (rateLimitMessages.ts) and
+ * outputs of getReachedLimit (rateLimitMessages.ts) and
  * getUsageCreditsOnlyModelRejectionContent (api/errors.ts).
  *
  * @alpha
@@ -11362,6 +12064,76 @@ export declare const USAGE_TRANSITION_PREFIXES: readonly ["You're now using usag
  * @alpha
  */
 export declare const USAGE_WARNING_PREFIXES: readonly ["You've used", "You're close to"];
+
+/**
+ * What {@link readUsageStats} answers. Dates are local days, YYYY-MM-DD.
+ *
+ * @alpha
+ */
+export declare type UsageStats = {
+    totalSessions: number;
+    totalMessages: number;
+    activeDays: number;
+    streaks: {
+        currentStreak: number;
+        longestStreak: number;
+    };
+    dailyActivity: {
+        date: string;
+        messageCount: number;
+        sessionCount: number;
+        toolCallCount: number;
+    }[];
+    dailyModelTokens: {
+        date: string;
+        tokensByModel: {
+            [modelName: string]: number;
+        };
+    }[];
+    longestSession: {
+        duration: number;
+    } | null;
+    modelUsage: {
+        [modelName: string]: UsageStatsTokens;
+    };
+    peakActivityHour: number | null;
+    /** The last 30 days, day by day. */
+    recent?: {
+        fromDate: string;
+        days: {
+            date: string;
+            usageByModel: {
+                [modelName: string]: UsageStatsTokens;
+            };
+            longestSessionMs?: number;
+        }[];
+    };
+};
+
+/**
+ * What {@link readUsageStats} counts.
+ *
+ * @alpha
+ */
+export declare type UsageStatsOptions = {
+    /** Count only what this entrypoint's Claude Code wrote. */
+    entrypoint?: string;
+    /**
+     * Leave out what an unreleased Claude Code wrote. Totals that `/stats` saved
+     * still include it, unless a transcript changed since then shows such use.
+     */
+    excludeInternal?: boolean;
+    /** Also answer {@link UsageStats.recent}. */
+    recent?: boolean;
+};
+
+/** @alpha */
+export declare type UsageStatsTokens = {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadInputTokens: number;
+    cacheCreationInputTokens: number;
+};
 
 /**
  * A `request_user_dialog` control request from the CLI, asking the SDK
@@ -11422,6 +12194,17 @@ export declare type UserPromptSubmitHookInput = BaseHookInput & {
      */
     source?: 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event';
     session_title?: string;
+    /**
+     * The images and documents sent with the prompt. Absent when there are none. Files that the prompt names by path are not listed.
+     */
+    attachments?: {
+        type: 'image' | 'document';
+        media_type?: string;
+        /**
+         * A saved copy of the image. Absent for documents, and for an image that Claude Code could not save.
+         */
+        file_path?: string;
+    }[];
 };
 
 export declare type UserPromptSubmitHookSpecificOutput = {

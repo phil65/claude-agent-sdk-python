@@ -243,12 +243,23 @@ class PostToolBatchHookInput(BaseHookInput):
     tool_calls: list[PostToolBatchToolCall]
 
 
+class UserPromptAttachment(TypedDict):
+    """An image or document sent with a prompt (UserPromptSubmit hooks)."""
+
+    type: Literal["image", "document"]
+    media_type: NotRequired[str]
+    file_path: NotRequired[str]
+    """A saved copy of the image. Absent for documents, and if it could not be saved."""
+
+
 class UserPromptSubmitHookInput(BaseHookInput):
     """Input data for UserPromptSubmit hook events."""
 
     hook_event_name: Literal["UserPromptSubmit"]
     prompt: str
     session_title: NotRequired[str]
+    attachments: NotRequired[list[UserPromptAttachment]]
+    """Images and documents sent with the prompt (not files it names by path)."""
 
 
 class StopHookInput(BaseHookInput):

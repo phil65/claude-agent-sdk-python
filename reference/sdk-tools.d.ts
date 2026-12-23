@@ -29,7 +29,6 @@ export type ToolInputSchemas =
   | WebFetchInput
   | WebSearchInput
   | AskUserQuestionInput
-  | SendFeedbackInput
   | ProjectsInput
   | EnterPlanModeInput
   | TaskCreateInput
@@ -74,7 +73,6 @@ export type ToolOutputSchemas =
   | WebFetchOutput
   | WebSearchOutput
   | AskUserQuestionOutput
-  | SendFeedbackOutput
   | EnterWorktreeOutput
   | ExitWorktreeOutput
   | TaskCreateOutput
@@ -451,6 +449,7 @@ export type ArtifactOutput =
       audience?: string;
       folder_audience?: "others" | "unknown";
       outsiders_invited?: true;
+      created_this_turn?: true;
       seq?: number;
       unchanged?: true;
       liveSubscription?: string;
@@ -477,6 +476,10 @@ export type ArtifactOutput =
       pins_enabled?: boolean;
       scope?: "shared" | "all";
       external_listed?: true;
+      search?: {
+        text?: string;
+        foreign?: true;
+      };
     }
   | {
       read: {
@@ -1105,6 +1108,10 @@ export interface ReportFindingsInput {
      * Set when the review instructions ask for it. important: a bug the change adds or makes worse; pre_existing: a bug that was there before the change; nit: a minor issue
      */
     severity?: "important" | "pre_existing" | "nit";
+    /**
+     * Set ONLY when the review instructions ask for it
+     */
+    branch?: string;
     /**
      * Set when a verify pass ran; absent on inline-only reviews
      */
@@ -2730,48 +2737,6 @@ export interface AskUserQuestionInput {
     source?: string;
   };
 }
-export interface SendFeedbackInput {
-  /**
-   * What kind of feedback this is.
-   */
-  type: "bug" | "idea" | "missing_capability";
-  /**
-   * Short, specific one-line summary of the issue.
-   */
-  title: string;
-  /**
-   * Labeled bullets, in order: **What happened:** (observed vs. expected, exact error text if short); **What the user said:** (quoted, or "User didn't comment; observed by the model."); **Repro:** (minimal steps); **Evidence:** (request IDs, timestamps, paths, versions; omit if none); optionally a final **Cause:** only if verified in-session. One to three lines per bullet. No narrative paragraphs, no speculation, no secrets.
-   */
-  details: string;
-  /**
-   * Optional short tag naming the part of Claude Code this is about (e.g. "hooks config", "/help", "file editing"). Leave blank if unclear.
-   */
-  area?: string;
-  /**
-   * When the report is about MODEL BEHAVIOR (not a product bug), the closest failure mode, or `other` when it is a model-behavior issue that fits no listed value. Omit only when the report is a product/tool bug with no model-behavior component.
-   */
-  failure_mode?:
-    | "instruction_following"
-    | "destructive_actions"
-    | "code_quality"
-    | "repetition_and_looping"
-    | "model_regression"
-    | "overconfidence_and_hallucination"
-    | "context_and_memory"
-    | "overeager"
-    | "over_correction"
-    | "stopping_short"
-    | "dispute_or_decline"
-    | "subagent_overspawn"
-    | "tone_or_preachiness"
-    | "excessive_questions"
-    | "unwanted_scope"
-    | "other";
-  /**
-   * What kind of task the session was doing when the issue occurred, or `other` when it is a clear task that fits no listed value. Omit only if genuinely unclear.
-   */
-  task_category?: "code_edit" | "debug" | "explain" | "plan" | "shell" | "search" | "review" | "other";
-}
 export interface ProjectsInput {
   method:
     | "project_info"
@@ -2790,7 +2755,7 @@ export interface ProjectsInput {
    */
   content?: string;
   /**
-   * project_write: a file inside the working directory to upload. The tool reads, encodes, and uploads directly — contents never enter your context. Mutually exclusive with content.
+   * project_write: a file to upload. The tool reads, encodes, and uploads directly — contents never enter your context. Mutually exclusive with content.
    */
   local_path?: string;
   /**
@@ -2941,7 +2906,7 @@ export interface ScheduleWakeupInput {
    */
   reason?: string;
   /**
-   * The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `<<autonomous-loop-dynamic>>` instead (the dynamic-pacing variant, not the CronCreate-mode `<<autonomous-loop>>`). Required unless `stop` is true.
+   * The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true.
    */
   prompt?: string;
   /**
@@ -3340,7 +3305,7 @@ export interface ProposeGoalInput {
 }
 export interface ArtifactInput {
   /**
-   * Omit (or 'publish') to publish file_path. 'list' enumerates artifacts — the user's own by default, see `scope`; only `limit`, `scope` and `page_token` may accompany it. 'read' returns the content of the published artifact at `url` (raw HTML for the user's own; an isolated summary, steered by the optional `prompt`, for one someone else owns, though a page published in this session's own Slack channel can come back in full as untrusted content) — see **Calls**. 'watch', 'unwatch', and 'status' manage live-update subscriptions through which a session keeps track of new versions of an artifact published elsewhere, and those aren't available in this session: 'watch' only reports that — this session does not keep track of new versions — and 'status' lists this session's artifact watches (pass `url` to check one). 'upload_asset' adds one local media, PDF, font, or text file to an existing artifact — pass `url` and `file_path` (or `file_paths` for several in one call). 'list_assets' lists the files in an artifact's asset store (pass `url`; `after` continues a listing), 'read_asset' saves one of them to a local file named by its id (pass `url` and `asset_id`, optionally `out_dir`), and 'delete_asset' permanently removes one (pass `url` and `asset_id`). See **Artifact assets** above. 'pin' adds the artifact at `url` to the user's pinned list in their claude.ai sidebar and 'unpin' removes it (nothing else may accompany either) — private to the user, reversible, and no change to who can see the artifact.
+   * Omit (or 'publish') to publish file_path. 'list' enumerates artifacts — the user's own by default, see `scope`; only `limit`, `scope`, `search` and `page_token` may accompany it. 'read' returns the content of the published artifact at `url` (raw HTML for the user's own; an isolated summary, steered by the optional `prompt`, for one someone else owns, though a page published in this session's own Slack channel can come back in full as untrusted content) — see **Calls**. 'watch', 'unwatch', and 'status' manage live-update subscriptions through which a session keeps track of new versions of an artifact published elsewhere, and those aren't available in this session: 'watch' only reports that — this session does not keep track of new versions — and 'status' lists this session's artifact watches (pass `url` to check one). 'upload_asset' adds one local media, PDF, font, or text file to an existing artifact — pass `url` and `file_path` (or `file_paths` for several in one call). 'list_assets' lists the files in an artifact's asset store (pass `url`; `after` continues a listing), 'read_asset' saves one of them to a local file named by its id (pass `url` and `asset_id`, optionally `out_dir`), and 'delete_asset' permanently removes one (pass `url` and `asset_id`). See **Artifact assets** above. 'pin' adds the artifact at `url` to the user's pinned list in their claude.ai sidebar and 'unpin' removes it (nothing else may accompany either) — private to the user, reversible, and no change to who can see the artifact.
    */
   action?:
     | "publish"
@@ -3376,6 +3341,10 @@ export interface ArtifactInput {
    * list only: the `next_page_token` a listing of the same scope gave, to list the artifacts after it.
    */
   page_token?: string;
+  /**
+   * list only: words to look for. Returns the artifacts whose title has all of them and, where this account can search text, those whose text matches. The default `scope` is then 'all'. Not with `page_token`.
+   */
+  search?: string;
   /**
    * list only: 'mine' (default) lists artifacts the user owns; 'shared' lists artifacts other people shared with the user; 'all' lists both. Rows are labeled (mine)/(shared) whenever scope is not 'mine'.
    */
@@ -3427,6 +3396,10 @@ export interface ArtifactInput {
    * list_assets only: the `next` value from a previous list_assets result, to continue that listing.
    */
   after?: string;
+  /**
+   * upload_asset only: set to "person" when the file, or every file in `file_paths`, is one the person attached or shared, even if you cut, converted or re-encoded it. Leave it out otherwise.
+   */
+  origin?: "person";
   /**
    * Runtime capabilities this page declares, as {name: config}. The control plane is the authority on valid names and config shapes. An empty object clears any previously stored declaration; omit the field on a redeploy to carry the stored declaration forward unchanged. Before declaring any capability, load the `artifact-capabilities` skill for the current contract and per-capability guidance.
    */
@@ -3586,6 +3559,10 @@ export interface ExitPlanModeOutput {
   plan: string | null;
   isAgent: boolean;
   /**
+   * True for a subagent: its caller sees only its final report, so the report has to hold the plan
+   */
+  reportsToCaller?: boolean;
+  /**
    * The file path where the plan was saved
    */
   filePath?: string;
@@ -3732,9 +3709,13 @@ export interface GlobOutput {
    */
   countIsComplete?: boolean;
   /**
-   * True when the time limit stopped the search after these paths were read, so more matches may exist. Absent otherwise.
+   * True when the time limit or an interruption stopped the search after these paths were read, so more matches may exist. Absent otherwise.
    */
   timedOut?: boolean;
+  /**
+   * True, along with timedOut, when a new message stopped the search. Absent otherwise.
+   */
+  stoppedByMessage?: boolean;
 }
 export interface GrepOutput {
   mode?: "content" | "files_with_matches" | "count";
@@ -3748,6 +3729,10 @@ export interface GrepOutput {
   appliedLimit?: number;
   appliedOffset?: number;
   timedOut?: boolean;
+  /**
+   * True, along with timedOut, when a new message stopped the search. Absent otherwise.
+   */
+  stoppedByMessage?: boolean;
 }
 export interface TaskStopOutput {
   /**
@@ -3905,6 +3890,10 @@ export interface ReportFindingsOutput {
      * Set when the review instructions ask for it. important: a bug the change adds or makes worse; pre_existing: a bug that was there before the change; nit: a minor issue
      */
     severity?: "important" | "pre_existing" | "nit";
+    /**
+     * Set ONLY when the review instructions ask for it
+     */
+    branch?: string;
     /**
      * Set when a verify pass ran; absent on inline-only reviews
      */
@@ -4188,7 +4177,7 @@ export interface AskUserQuestionOutput {
        */
       notes?: string;
       /**
-       * How the question went unanswered: 'skipped' (the user skipped it), 'replied_in_chat' (the user sent a chat message instead), or 'dismissed' (the user closed the card). With 'skipped', or with the text '[No preference]' in `answers`, the model reads that the question got no answer; it does not see the other values, so put the text it should read in `answers`. Absent when the question was answered, and also when the answering client did not report it (in a session that does not advertise ask_user_question_unanswered_v1, from an older client, or in an older transcript): then only the text in `answers` says how it ended. Treat any other value as absent.
+       * How the question went unanswered: 'skipped' (the user skipped it), 'replied_in_chat' (the user sent a chat message instead), or 'dismissed' (the user closed the card). With 'skipped', or with the text '[No preference]' in `answers`, the model reads that the question got no answer. With 'replied_in_chat', it is told to go by the user's next message, and auto mode counts no answer on the card until that message arrives. The model does not see 'dismissed', so put the text it should read in `answers`. Absent when the question was answered, and also when the answering client did not report it (in a session that does not advertise ask_user_question_unanswered_v1, from an older client, or in an older transcript): then only the text in `answers` says how it ended. Treat any other value as absent.
        */
       unanswered?: "skipped" | "replied_in_chat" | "dismissed";
     };
@@ -4197,10 +4186,6 @@ export interface AskUserQuestionOutput {
    * Set when the dialog auto-resolved after this many milliseconds of idle (user away from keyboard). Absent on every human-resolved path.
    */
   afkTimeoutMs?: number;
-}
-export interface SendFeedbackOutput {
-  success: boolean;
-  message: string;
 }
 export interface EnterWorktreeOutput {
   worktreePath: string;
@@ -4246,6 +4231,10 @@ export interface TaskUpdateOutput {
     from: string;
     to: string;
   };
+  /**
+   * With agent teams on, the IDs of unfinished tasks that block the task this call assigned or started
+   */
+  openBlockers?: string[];
 }
 export interface TaskListOutput {
   tasks: {
@@ -4283,7 +4272,7 @@ export interface ReadNotificationsOutput {
      */
     queued_at: string;
     /**
-     * Verbatim notification body.
+     * The notification body.
      */
     content: string;
     /**
@@ -4321,6 +4310,14 @@ export interface ScheduleWakeupOutput {
    * How many pending dynamic-loop wakeups stop:true cancelled. 0 means nothing was pending — a recurring /loop cron is not cancelled by stop:true.
    */
   cancelledWakeups?: number;
+  /**
+   * True when the turn ends after this call, if it was the model's only tool call
+   */
+  endsTurnWhenAlone?: boolean;
+  /**
+   * True when the wakeup that this call set or cancelled belongs to no loop, judged by its prompt
+   */
+  outsideLoop?: boolean;
 }
 export interface MonitorOutput {
   /**

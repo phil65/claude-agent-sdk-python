@@ -422,6 +422,8 @@ class ExitPlanModeOutput(TypedDict):
     """When true, the teammate has sent a plan approval request to the team leader."""
     requestId: NotRequired[str]
     """Unique identifier for the plan approval request."""
+    reportsToCaller: NotRequired[bool]
+    """True for a subagent: its caller sees only its final report, which has to hold the plan."""
 
 
 # ---------------------------------------------------------------------------
@@ -673,6 +675,8 @@ class GlobOutput(TypedDict):
     """Whether totalMatches is exact."""
     timedOut: NotRequired[bool]
     """Whether the search timed out (results may be partial)."""
+    stoppedByMessage: NotRequired[bool]
+    """Whether a new message stopped the search (timedOut is then set too)."""
 
 
 # ---------------------------------------------------------------------------
@@ -702,6 +706,8 @@ class GrepOutput(TypedDict):
     """Total matching lines before pagination."""
     timedOut: NotRequired[bool]
     """Whether the search timed out (results may be partial)."""
+    stoppedByMessage: NotRequired[bool]
+    """Whether a new message stopped the search (timedOut is then set too)."""
 
 
 # ---------------------------------------------------------------------------
@@ -1087,6 +1093,7 @@ class ArtifactUrlOutput(TypedDict):
     audience: NotRequired[str]
     folder_audience: NotRequired[Literal["others", "unknown"]]
     outsiders_invited: NotRequired[Literal[True]]
+    created_this_turn: NotRequired[Literal[True]]
     seq: NotRequired[float]
     unchanged: NotRequired[Literal[True]]
     liveSubscription: NotRequired[str]
@@ -1108,6 +1115,13 @@ class ArtifactArtifactsArtifact(TypedDict):
     pinned: NotRequired[bool]
 
 
+class ArtifactArtifactsSearch(TypedDict):
+    """``search`` entry of ArtifactArtifacts."""
+
+    text: NotRequired[str]
+    foreign: NotRequired[Literal[True]]
+
+
 class ArtifactArtifactsOutput(TypedDict):
     """Artifact tool output (Artifacts variant)."""
 
@@ -1119,6 +1133,7 @@ class ArtifactArtifactsOutput(TypedDict):
     pins_enabled: NotRequired[bool]
     scope: NotRequired[Literal["shared", "all"]]
     external_listed: NotRequired[Literal[True]]
+    search: NotRequired[ArtifactArtifactsSearch]
 
 
 class ArtifactReadRead(TypedDict):
@@ -1616,7 +1631,7 @@ class ReportFindingsOutput(TypedDict):
 
 
 class SendFeedbackOutput(TypedDict):
-    """Output of the SendFeedback tool."""
+    """Output of the SendFeedback tool (Claude Code before 2.1.357, old transcripts)."""
 
     success: bool
     message: str
@@ -1675,6 +1690,8 @@ class TaskUpdateOutput(TypedDict):
     updatedFields: list[str]
     error: NotRequired[str]
     statusChange: NotRequired[TaskUpdateStatusChange]
+    openBlockers: NotRequired[list[str]]
+    """With agent teams: the unfinished tasks blocking the one this call assigned or started."""
 
 
 class TaskListTask(TypedDict):
@@ -1767,6 +1784,10 @@ class ScheduleWakeupOutput(TypedDict):
 
     0 means nothing was pending — a recurring /loop cron is not cancelled by stop:true.
     """
+    endsTurnWhenAlone: NotRequired[bool]
+    """True when the turn ends after this call, if it was the model's only tool call"""
+    outsideLoop: NotRequired[bool]
+    """True when the wakeup this call set or cancelled belongs to no loop, judged by its prompt"""
 
 
 class MonitorOutput(TypedDict):

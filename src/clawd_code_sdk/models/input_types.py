@@ -420,6 +420,8 @@ class ReportFindingsFinding(TypedDict):
     important: a bug the change adds or makes worse; pre_existing: a bug that was there
     before the change; nit: a minor issue
     """
+    branch: NotRequired[str]
+    """Set ONLY when the review instructions ask for it"""
     verdict: NotRequired[Literal["CONFIRMED", "PLAUSIBLE"]]
     """Set when a verify pass ran; absent on inline-only reviews"""
     outcome: NotRequired[Literal["fixed", "skipped", "no_change_needed"]]
@@ -438,7 +440,7 @@ class ReportFindingsInput(TypedDict):
 
 @_extra_allow
 class SendFeedbackInput(TypedDict):
-    """Input for the SendFeedback tool."""
+    """Input for the SendFeedback tool (Claude Code before 2.1.357, old transcripts)."""
 
     type: Literal["bug", "idea", "missing_capability"]
     """What kind of feedback this is."""
@@ -886,22 +888,22 @@ class ArtifactInput(TypedDict):
     ]
     """Omit (or 'publish') to publish file_path.
 
-    'list' enumerates artifacts — the user's own by default, see `scope`; only `limit`, `scope` and
-    `page_token` may accompany it. 'read' returns the content of the published artifact at `url`
-    (raw HTML for the user's own; an isolated summary, steered by the optional `prompt`, for one
-    someone else owns, though a page published in this session's own Slack channel can come back in
-    full as untrusted content) — see **Calls**. 'watch', 'unwatch', and 'status' manage live-update
-    subscriptions through which a session keeps track of new versions of an artifact published
-    elsewhere, and those aren't available in this session: 'watch' only reports that — this session
-    does not keep track of new versions — and 'status' lists this session's artifact watches (pass
-    `url` to check one). 'upload_asset' adds one local media, PDF, font, or text file to an existing
-    artifact — pass `url` and `file_path` (or `file_paths` for several in one call). 'list_assets'
-    lists the files in an artifact's asset store (pass `url`; `after` continues a listing),
-    'read_asset' saves one of them to a local file named by its id (pass `url` and `asset_id`,
-    optionally `out_dir`), and 'delete_asset' permanently removes one (pass `url` and `asset_id`).
-    See **Artifact assets** above. 'pin' adds the artifact at `url` to the user's pinned list in
-    their claude.ai sidebar and 'unpin' removes it (nothing else may accompany either) — private to
-    the user, reversible, and no change to who can see the artifact.
+    'list' enumerates artifacts — the user's own by default, see `scope`; only `limit`, `scope`,
+    `search` and `page_token` may accompany it. 'read' returns the content of the published artifact
+    at `url` (raw HTML for the user's own; an isolated summary, steered by the optional `prompt`,
+    for one someone else owns, though a page published in this session's own Slack channel can come
+    back in full as untrusted content) — see **Calls**. 'watch', 'unwatch', and 'status' manage
+    live-update subscriptions through which a session keeps track of new versions of an artifact
+    published elsewhere, and those aren't available in this session: 'watch' only reports that —
+    this session does not keep track of new versions — and 'status' lists this session's artifact
+    watches (pass `url` to check one). 'upload_asset' adds one local media, PDF, font, or text file
+    to an existing artifact — pass `url` and `file_path` (or `file_paths` for several in one call).
+    'list_assets' lists the files in an artifact's asset store (pass `url`; `after` continues a
+    listing), 'read_asset' saves one of them to a local file named by its id (pass `url` and
+    `asset_id`, optionally `out_dir`), and 'delete_asset' permanently removes one (pass `url` and
+    `asset_id`). See **Artifact assets** above. 'pin' adds the artifact at `url` to the user's
+    pinned list in their claude.ai sidebar and 'unpin' removes it (nothing else may accompany
+    either) — private to the user, reversible, and no change to who can see the artifact.
     """
     file_path: NotRequired[str]
     """Path to the .html file to render.
@@ -925,6 +927,16 @@ class ArtifactInput(TypedDict):
     page_token: NotRequired[str]
     """list only: the `next_page_token` a listing of the same scope gave, to list the artifacts
     after it.
+    """
+    search: NotRequired[str]
+    """list only: words to look for.
+
+    Returns the artifacts whose title has all of them and, where this account can search text,
+    those whose text matches. The default `scope` is then 'all'. Not with `page_token`.
+    """
+    origin: NotRequired[Literal["person"]]
+    """upload_asset only: set to "person" when the file, or every file in `file_paths`, is one the
+    person attached or shared, even if you cut, converted or re-encoded it.
     """
     scope: NotRequired[Literal["mine", "shared", "all"]]
     """list only: 'mine' (default) lists artifacts the user owns; 'shared' lists artifacts other

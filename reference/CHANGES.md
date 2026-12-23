@@ -1,23 +1,186 @@
-# SDK reference changes: 0.3.345 → 0.3.346
+# SDK reference changes: 0.3.346 → 0.3.357
 
 ## sdk.d.ts
 
-### Changed (2)
+### Added (20)
+
+- `type EnvironmentCall`
+    - `method:'GET'|'POST'|'DELETE'`
+    - `path:string`
+    - `body?:unknown`
+- `type EnvironmentCalls`
+    - `register(body:unknown):EnvironmentCall`
+    - `deregister(environmentId:string):EnvironmentCall`
+    - `markOffline(environmentId:string):EnvironmentCall`
+    - `pollForWork(environmentId:string):EnvironmentCall`
+    - `acknowledgeWork(environmentId:string,workId:string):EnvironmentCall`
+    - `stopWork(environmentId:string,workId:string,force:boolean):EnvironmentCall`
+    - `reconnectSession(environmentId:string,sessionId:string):EnvironmentCall`
+    - `refuseToolHost(sessionId:string,workId:string,code:string):EnvironmentCall`
+    - `pollHostRequests(environmentId:string):EnvironmentCall`
+    - `answerHostRequest(environmentId:string,requestId:string,answer:unknown):EnvironmentCall`
+- `type FolderOffer`
+    - `isReused:boolean`
+    - `toolHost:{kind:'advertise';advert:{cliVersion:string;platform:string;};}|{kind:'withdraw';blocker?:string;}|{kind:'unknown';}`
+    - `isToolHostOnly?:boolean`
+    - `directoryBrowse:boolean|undefined`
+- `type ForkCopyOptions`
+    - `sessionId?:string`
+    - `before?:string`
+    - `endAtCut?:boolean`
+    - `withoutNames?:boolean`
+    - `plan?:{from:string;to:string;}`
+- `type ForkCopyResult`
+    - `wasCut:boolean`
+    - `leftWorktree?:string`
+- `type RemoteControlHost`
+    - `createSessionsWatch(deps:SessionsWatchDeps):SessionsWatch`
+    - `environmentCalls:EnvironmentCalls`
+    - `folderOfferMetadata(offer:FolderOffer):Record<string,string>`
+    - `isWorkItem(data:unknown):boolean`
+    - `hostRequestsOf(data:unknown):Record<string,unknown>[]`
+    - `decodeWorkSecret(secret:string):{session_ingress_token:string;worktree?:boolean;subdirectory?:unknown;}`
+- `type SessionsWatch`
+    - `start():void`
+    - `stop():void`
+    - `readonly state:SessionsWatchState`
+    - `readonly canResume:boolean`
+    - `readonly lastByteAt:number`
+- `type SessionsWatchApi`
+    - `mintResumeToken(accessToken:string,signal:AbortSignal):Promise<{status:number;resumeToken?:string;retryAfterMs?:number;}>`
+    - `open(accessToken:string,resumeToken:string,signal:AbortSignal,onlySessionId?:string):Promise<{status:number;retryAfterMs?:number;body?:Readable;hostRequestsNot…`
+- `type SessionsWatchDeps`
+    - `api:SessionsWatchApi`
+    - `getAccessToken():Promise<string|undefined>|string|undefined`
+    - `clock:{now():number;monotonicNow():number;setTimeout(fn:()=>void,ms:number,options?:{unref?:boolean;}):()=>void;}`
+    - `random:()=>number`
+    - `timing?:SessionsWatchTiming`
+    - `log(line:string,options?:{level:'error';}):void`
+    - `onListenerError(err:unknown):void`
+    - `onFrame(frame:SessionsWatchFrame):void`
+    - `onHostRequestsNotice(notice:{environmentId:string;}):void`
+    - `onNoticeOffer(offered:boolean):void`
+    - `onDroppedFrame():void`
+    - `onStateChange(to:SessionsWatchState,end?:SessionsWatchEnd):void`
+- `type SessionsWatchEnd`
+    - `'auth' | 'closed' | 'closed_before_sync' | 'connect_timeout' | 'http_retryable' | 'http_unexpected' | 'network' | 'no_sync' | 'not_event_stream' | 'not_offered' | 'oversized_frame' | 'rate_limited' | 'resume_token_unusable' | 'silent' | 'slept' | 'token_expired'`
+- `type SessionsWatchFrame`
+    - `sessionId:string`
+    - `environmentId:string|undefined`
+    - `archived:boolean`
+    - `active:boolean`
+    - `lastEventAt:string|undefined`
+    - `fingerprint:string`
+    - `toolHostRequest?:{environmentId:string;requestedAt:string;}`
+    - `toolHostWanted?:{at:string;environmentIds:string[];}`
+- `type SessionsWatchState`
+    - `'backoff' | 'connected' | 'connecting' | 'off' | 'parked'`
+- `type SessionsWatchTiming`
+    - `backoffMinMs:number`
+    - `reconnectSpreadMs:number`
+    - `authRetryMs:number`
+    - `failedMintMs:number`
+    - `unexpectedEndings:number`
+- `type UsageStats`
+    - `totalSessions:number`
+    - `totalMessages:number`
+    - `activeDays:number`
+    - `streaks:{currentStreak:number;longestStreak:number;}`
+    - `dailyActivity:{date:string;messageCount:number;sessionCount:number;toolCallCount:number;}[]`
+    - `dailyModelTokens:{date:string;tokensByModel:{[modelName:string]:number;};}[]`
+    - `longestSession:{duration:number;}|null`
+    - `modelUsage:{[modelName:string]:UsageStatsTokens;}`
+    - `peakActivityHour:number|null`
+    - `recent?:{fromDate:string;days:{date:string;usageByModel:{[modelName:string]:UsageStatsTokens;};longestSessionMs?:number;}[];}`
+- `type UsageStatsOptions`
+    - `entrypoint?:string`
+    - `excludeInternal?:boolean`
+    - `recent?:boolean`
+- `type UsageStatsTokens`
+    - `inputTokens:number`
+    - `outputTokens:number`
+    - `cacheReadInputTokens:number`
+    - `cacheCreationInputTokens:number`
+- `function copySubagentsForFork`
+    - `export declare function copySubagentsForFork(_options:{sourceFile:string;forkFile:string;agentIds:readonly string[];createFile:(folder:string,name:string,content:string)=>Promise<void>;warn:(message:string)=>void;}):Promise<void>`
+- `function copyTranscriptForFork`
+    - `export declare function copyTranscriptForFork(_source:AsyncIterable<Uint8Array>,_destination:Writable,_options?:ForkCopyOptions):Promise<ForkCopyResult>`
+- `function loadRemoteControlHost`
+    - `export declare function loadRemoteControlHost():Promise<RemoteControlHost>`
+- `function readUsageStats`
+    - `export declare function readUsageStats(_options?:UsageStatsOptions):Promise<UsageStats>`
+
+### Changed (14)
 
 - `const PublishedSandboxSettingsSchema`
     - old: `declare const PublishedSandboxSettingsSchema:()=>z.ZodObject<{enabled:z.ZodOptional<z.ZodBoolean>;failIfUnavailable:z.ZodOptional<z.ZodBoolean>;autoAllowBashIfSandboxed:z.ZodOptional<z.ZodBoolean>;allowUnsandboxedCommands:z.ZodOptional<z.ZodBoolean>;network:z.ZodOptional<z.ZodObject<{allowedDomains…`
-    - new: `declare const PublishedSandboxSettingsSchema:()=>z.ZodObject<{enabled:z.ZodOptional<z.ZodBoolean>;failIfUnavailable:z.ZodOptional<z.ZodBoolean>;autoAllowBashIfSandboxed:z.ZodOptional<z.ZodBoolean>;allowUnsandboxedCommands:z.ZodOptional<z.ZodBoolean>;network:z.ZodOptional<z.ZodObject<{allowedDomains…`
+    - new: `declare const PublishedSandboxSettingsSchema:()=>z.ZodObject<{enabled:z.ZodOptional<z.ZodBoolean>;failIfUnavailable:z.ZodOptional<z.ZodBoolean>;autoAllowBashIfSandboxed:z.ZodOptional<z.ZodBoolean>;allowUnsandboxedCommands:z.ZodOptional<z.ZodBoolean>;network:z.ZodOptional<z.ZodObject<{covers:z.ZodCa…`
+- `type ResolveSettingsOptions`
+    - `+` `managedSettingsOverride?:Record<string,unknown>`
+    - `-` `registryPolicyFingerprint?:()=>{hklm:string|null;hkcu:string|null;}|undefined`
+- `type ResolvedSettings`
+    - `+` `managedSettingsOverride?:{ignored:string[];refused:string[];}`
+    - `~` `machinePolicy?:{didNotLoad:false|Array<'profile'|'registry'|'file'>;registryPolicyDifferedFromFingerprint?:true;}` → `machinePolicy?:{didNotLoad:false|Array<'profile'|'registry'|'file'>;}`
+- `type RewindFilesResult`
+    - `+` `skippedForFailedBackup?:number`
+- `type SDKAPIRetryMessage`
+    - `+` `usage_limit?:{rate_limit_type?:string;resets_at:number;}`
+- `type SDKContextUsageCategory`
+    - `+` `id?:'system_prompt'|'system_tools'|'mcp_tools'|'mcp_instructions'|'mcp_tools_deferred'|'system_tools_deferred'|'custom_agents'|'memory_files'|'skills'|'message…`
+- `type SDKControlGetTaskOutputResponse`
+    - `+` `task_id?:string`
+- `type SDKControlListPermissionRulesRequest`
+    - `+` `liveReply?:boolean`
+- `const SandboxFilesystemConfigSchema`
+    - old: `declare const SandboxFilesystemConfigSchema:()=>z.ZodOptional<z.ZodObject<{allowWrite:z.ZodOptional<z.ZodArray<z.ZodString>>;denyWrite:z.ZodOptional<z.ZodArray<z.ZodString>>;denyRead:z.ZodOptional<z.ZodArray<z.ZodString>>;allowRead:z.ZodOptional<z.ZodArray<z.ZodString>>;allowManagedReadPathsOnly:z.…`
+    - new: `declare const SandboxFilesystemConfigSchema:()=>z.ZodOptional<z.ZodObject<{allowWrite:z.ZodOptional<z.ZodArray<z.ZodString>>;denyWrite:z.ZodOptional<z.ZodArray<z.ZodString>>;denyRead:z.ZodOptional<z.ZodArray<z.ZodString>>;allowRead:z.ZodOptional<z.ZodArray<z.ZodString>>;allowManagedReadPathsOnly:z.…`
+- `const SandboxNetworkConfigSchema`
+    - old: `declare const SandboxNetworkConfigSchema:()=>z.ZodOptional<z.ZodObject<{allowedDomains:z.ZodOptional<z.ZodArray<z.ZodString>>;deniedDomains:z.ZodOptional<z.ZodArray<z.ZodString>>;strictAllowlist:z.ZodOptional<z.ZodBoolean>;allowManagedDomainsOnly:z.ZodOptional<z.ZodBoolean>;allowUnixSockets:z.ZodOp…`
+    - new: `declare const SandboxNetworkConfigSchema:()=>z.ZodOptional<z.ZodObject<{covers:z.ZodCatch<z.ZodOptional<z.ZodEnum<{commands:"commands";everything:"everything";}>>>;allowedDomains:z.ZodOptional<z.ZodArray<z.ZodString>>;deniedDomains:z.ZodOptional<z.ZodArray<z.ZodString>>;allow:z.ZodOptional<z.ZodArr…`
 - `interface Settings`
-    - `~` `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{allowedDomains?:string[];de…` → `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{allowedDomains?:string[];de…`
+    - `+` `inferenceIdpOidc?:{[k:string]:unknown;}`
+    - `+` `pluginRedirects?:{[k:string]:string;}`
+    - `~` `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{allowedDomains?:string[];de…` → `sandbox?:{enabled?:boolean;failIfUnavailable?:boolean;autoAllowBashIfSandboxed?:boolean;allowUnsandboxedCommands?:boolean;network?:{covers?:'commands'|'everyth…`
+- `type TerminalReason`
+    - `+` `'conversation_ended'`
+- `interface Transport`
+    - `+` `closeNow?(reason:Error):void`
+- `type UserPromptSubmitHookInput`
+    - `+` `attachments?:{type:'image'|'document';media_type?:string;file_path?:string;}[]`
 
 ## sdk-tools.d.ts
 
-### Changed (2)
+### Removed (2)
 
-- `type FileReadOutput`
-    - `+` `{type:"notebook";file:{filePath:string;cells:unknown[];part?:{firstCell:number;totalCells:number;};};}`
-    - `+` `{type:"text";file:{filePath:string;content:string;numLines:number;startLine:number;totalLines:number;truncatedByTokenCap?:boolean;notText?:"utf16be"|"utf32le"|…`
-    - `-` `{type:"notebook";file:{filePath:string;cells:unknown[];};}`
-    - `-` `{type:"text";file:{filePath:string;content:string;numLines:number;startLine:number;totalLines:number;truncatedByTokenCap?:boolean;};artifactRead?:{slug:string;…`
-- `interface MonitorOutput`
-    - `+` `endsWithFinalResponse?:true`
+- `interface SendFeedbackInput`
+- `interface SendFeedbackOutput`
+
+### Changed (11)
+
+- `interface ArtifactInput`
+    - `+` `origin?:"person"`
+    - `+` `search?:string`
+- `type ArtifactOutput`
+    - `+` `{artifacts:{title:string;url:string;favicon?:string;updatedAt?:string;lastViewedAt?:string;rel?:"mine"|"shared";external?:true;role?:"editor"|"commenter"|"read…`
+    - `+` `{url:string;path:string;artifact_id?:string;title?:string;version?:string;capabilities?:unknown;stored?:{contract:string;preferredContract?:string;capabilities…`
+    - `-` `{artifacts:{title:string;url:string;favicon?:string;updatedAt?:string;lastViewedAt?:string;rel?:"mine"|"shared";external?:true;role?:"editor"|"commenter"|"read…`
+    - `-` `{url:string;path:string;artifact_id?:string;title?:string;version?:string;capabilities?:unknown;stored?:{contract:string;preferredContract?:string;capabilities…`
+- `interface ExitPlanModeOutput`
+    - `+` `reportsToCaller?:boolean`
+- `interface GlobOutput`
+    - `+` `stoppedByMessage?:boolean`
+- `interface GrepOutput`
+    - `+` `stoppedByMessage?:boolean`
+- `interface ReportFindingsInput`
+    - `~` `findings:{file:string;line?:number;summary:string;short_summary?:string;failure_scenario:string;category?:string;severity?:"important"|"pre_existing"|"nit";ver…` → `findings:{file:string;line?:number;summary:string;short_summary?:string;failure_scenario:string;category?:string;severity?:"important"|"pre_existing"|"nit";bra…`
+- `interface ReportFindingsOutput`
+    - `~` `findings:{file:string;line?:number;summary:string;short_summary?:string;failure_scenario:string;category?:string;severity?:"important"|"pre_existing"|"nit";ver…` → `findings:{file:string;line?:number;summary:string;short_summary?:string;failure_scenario:string;category?:string;severity?:"important"|"pre_existing"|"nit";bra…`
+- `interface ScheduleWakeupOutput`
+    - `+` `endsTurnWhenAlone?:boolean`
+    - `+` `outsideLoop?:boolean`
+- `interface TaskUpdateOutput`
+    - `+` `openBlockers?:string[]`
+- `type ToolInputSchemas`
+    - `-` `SendFeedbackInput`
+- `type ToolOutputSchemas`
+    - `-` `SendFeedbackOutput`

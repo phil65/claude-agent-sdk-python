@@ -151,6 +151,7 @@ TerminalReason = Literal[
     "tool_deferred",
     "max_turns",
     "background_requested",
+    "conversation_ended",
     "completed",
     "budget_exhausted",
     "five_hour_line_reached",

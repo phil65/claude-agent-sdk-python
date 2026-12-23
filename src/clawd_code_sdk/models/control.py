@@ -725,6 +725,8 @@ class SDKControlGetTaskOutputResponse(BaseModel):
     output: str
     total_bytes: int
     truncated: bool
+    task_id: str | None = None
+    """The task this answers (None from a CLI before 2.1.357)."""
 
 
 class SDKControlGetUsageRequest(_ControlBase):
@@ -822,6 +824,9 @@ class SDKControlListPermissionRulesRequest(_ControlBase):
     """Lists the effective permission rules."""
 
     subtype: Literal["list_permission_rules"] = "list_permission_rules"
+    live_reply: bool | None = Field(default=None, serialization_alias="liveReply")
+    """Send the success reply live only, not stored (as for ``mcp_status``). Only for a CLI whose
+    init message lists the capability ``permission_rules_live_reply_v1``."""
 
 
 class SDKControlRegisterRepoRootRequest(_ControlBase):

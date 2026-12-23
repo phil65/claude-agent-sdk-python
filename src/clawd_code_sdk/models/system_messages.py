@@ -423,6 +423,16 @@ class NoResponseInfo(TypedDict):
     retry_wait_ms: float
 
 
+class UsageLimitWait(TypedDict):
+    """The usage limit a retry waits for."""
+
+    rate_limit_type: NotRequired[str]
+    """Which limit (values of ``RateLimitInfo``'s type, new ones may appear)."""
+    resets_at: int
+    """When the limit resets, in unix seconds. A retry can come before that (one wait lasts
+    at most six hours) and be refused again."""
+
+
 class APIRetrySystemMessage(BaseSystemMessage):
     """System message emitted when an API call fails and is retried."""
 
@@ -434,6 +444,8 @@ class APIRetrySystemMessage(BaseSystemMessage):
     error: AssistantMessageError
     no_response: NoResponseInfo | None = None
     """Set when the retry was triggered by the API not responding at all."""
+    usage_limit: UsageLimitWait | None = None
+    """Set while the retry waits for the account's usage limit to reset."""
 
 
 class ControlRequestProgressMessage(BaseSystemMessage):
