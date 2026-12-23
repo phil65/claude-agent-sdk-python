@@ -79,7 +79,7 @@ class ConversationState:
             span_data[SYSTEM_INSTRUCTIONS] = self._system_instructions
 
         self._current_span = self.logfire.span("chat", **span_data)
-        self._current_span._start()  # pyright: ignore[reportPrivateUsage]
+        self._current_span._start()
         self._current_output_parts = []
 
     def close_chat_span(self) -> None:
@@ -89,7 +89,7 @@ class ConversationState:
                 self._history.append(
                     ChatMessage(role="assistant", parts=list(self._current_output_parts))
                 )
-            self._current_span._end()  # pyright: ignore[reportPrivateUsage]
+            self._current_span._end()
             self._current_span = None
             self._current_output_parts = []
 
@@ -128,7 +128,7 @@ class ConversationState:
 
         self.close_chat_span()
 
-        otel_span = self.root_span._span  # pyright: ignore[reportPrivateUsage]
+        otel_span = self.root_span._span
         if otel_span is None:
             return
         parent_ctx = trace_api.set_span_in_context(otel_span)
@@ -143,7 +143,7 @@ class ConversationState:
                     TOOL_CALL_ID: block.id,
                     TOOL_CALL_ARGUMENTS: block.input,
                 })
-                span._start()  # pyright: ignore[reportPrivateUsage]
+                span._start()
                 self.active_tool_spans[block.id] = span
         finally:
             context_api.detach(token)
@@ -165,7 +165,7 @@ class ConversationState:
                 span.set_level("error")
             else:
                 span.set_attribute(TOOL_CALL_RESULT, result_text)
-            span._end()  # pyright: ignore[reportPrivateUsage]
+            span._end()
 
             # Record tool result for the next chat span's input messages.
             # Use tool_use_id as the name since ToolResultBlock doesn't carry the tool name;
@@ -176,7 +176,7 @@ class ConversationState:
         """Close chat span and end any orphaned tool spans."""
         self.close_chat_span()
         for span in self.active_tool_spans.values():
-            span._end()  # pyright: ignore[reportPrivateUsage]
+            span._end()
         self.active_tool_spans.clear()
 
 

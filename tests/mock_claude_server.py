@@ -64,7 +64,7 @@ def main() -> None:
                             cache_read_input_tokens=0,
                             cache_creation_input_tokens=0,
                             web_search_requests=0,
-                            cost_usd=0.001,  # pyright: ignore[reportCallIssue]
+                            cost_usd=0.001,
                             context_window=0,
                             max_output_tokens=0,
                         )

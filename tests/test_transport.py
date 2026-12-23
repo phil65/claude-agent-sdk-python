@@ -326,10 +326,10 @@ class TestSubprocessCLITransport:
 
     def test_build_command_with_sandbox_only(self):
         """Test building CLI command with sandbox settings (no existing settings)."""
-        sandbox = Sandbox(  # pyright: ignore[reportCallIssue]
+        sandbox = Sandbox(
             enabled=True,
             auto_allow_bash_if_sandboxed=True,
-            network=SandboxNetwork(  # pyright: ignore[reportCallIssue]
+            network=SandboxNetwork(
                 allow_local_binding=True,
                 allow_unix_sockets=["/var/run/docker.sock"],
             ),
@@ -382,7 +382,7 @@ class TestSubprocessCLITransport:
 
     def test_build_command_sandbox_minimal(self):
         """Test sandbox with minimal configuration."""
-        sandbox = Sandbox(enabled=True)  # pyright: ignore[reportCallIssue]
+        sandbox = Sandbox(enabled=True)
         opts = ClaudeAgentOptions(sandbox=sandbox)
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
@@ -395,9 +395,9 @@ class TestSubprocessCLITransport:
 
     def test_sandbox_network_config(self):
         """Test sandbox with full network configuration."""
-        sandbox = Sandbox(  # pyright: ignore[reportCallIssue]
+        sandbox = Sandbox(
             enabled=True,
-            network=SandboxNetwork(  # pyright: ignore[reportCallIssue]
+            network=SandboxNetwork(
                 allow_unix_sockets=["/tmp/ssh-agent.sock"],
                 allow_all_unix_sockets=False,
                 allow_local_binding=True,

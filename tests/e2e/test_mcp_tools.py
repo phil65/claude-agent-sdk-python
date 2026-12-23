@@ -105,7 +105,7 @@ async def test_mcp_image_tool_wire_format():
     assert "source" in image_param
     assert image_param["source"]["type"] == "base64"
     assert image_param["source"]["media_type"] == "image/png"
-    assert len(image_param["source"]["data"]) > 0, "Image data should not be empty"  # pyright: ignore[reportArgumentType]
+    assert len(image_param["source"]["data"]) > 0, "Image data should not be empty"
 
 
 @pytest.mark.e2e
