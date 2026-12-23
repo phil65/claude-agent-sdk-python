@@ -69,6 +69,7 @@ def main() -> None:
     _allow_flag_only_effort(schema)
     generated = oxmodel.generate(
         schema,
+        alias_config=False,
         base_class="clawd_code_sdk.models.base.WireNameModel",
         class_name="ClaudeCodeSettings",
         line_length=100,
@@ -76,13 +77,8 @@ def main() -> None:
     )
     for warning in generated.warnings:
         print(f"Warning: {warning}")
-    # `WireNameModel` has the config for aliases: like in the hand-written models, `model_dump()`
-    # gives field names, and `by_alias=True` what goes over the wire.
-    alias_config = r"(, )?(validate_by_name=True, )?serialize_by_alias=True"
-    code = re.sub(alias_config, "", generated.code)
-    code = code.replace("    model_config = ConfigDict()\n\n", "")
     # `Sandbox` instead of `ClaudeCodeSettingsSandbox`
-    code = re.sub(r"\bClaudeCodeSettings(?=[A-Z])", "", code)
+    code = re.sub(r"\bClaudeCodeSettings(?=[A-Z])", "", generated.code)
     OUTPUT_FILE.write_text(code)
 
 
