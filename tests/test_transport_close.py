@@ -16,6 +16,7 @@ import anyio
 import pytest
 
 from clawd_code_sdk._errors import ProcessError
+from clawd_code_sdk._internal.query import Query
 from clawd_code_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from clawd_code_sdk.models import ClaudeAgentOptions
 
@@ -143,3 +144,31 @@ async def test_stderr_tail_is_bounded() -> None:
     assert len(lines) == 1000
     assert lines[0] == "2000"
     assert lines[-1] == "2999"
+
+
+@posix_only
+async def test_cancelled_query_close_still_stops_the_cli(tmp_path: Path) -> None:
+    """A close cancelled while an SDK MCP server shuts down (upstream c3ed7cf)."""
+    options = ClaudeAgentOptions(cli_path=_fake_cli(tmp_path))
+    transport = SubprocessCLITransport(options=options)
+    await transport.connect()
+    channel = transport._channel
+    assert channel is not None
+    query = Query(transport)
+    stopping = asyncio.Event()
+
+    class HangingBridge:
+        async def aclose(self) -> None:
+            stopping.set()
+            await asyncio.Event().wait()
+
+    query._sdk_mcp_bridges["slow"] = HangingBridge()  # type: ignore[assignment]
+    await query.start()
+    closing = asyncio.create_task(query.close())
+    await stopping.wait()
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    assert channel.returncode is not None
+    assert transport._channel is None
+    assert await query._messages.get() is None  # a waiting reader ends

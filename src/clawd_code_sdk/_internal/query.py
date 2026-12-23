@@ -656,23 +656,27 @@ class Query:
             return
         self._closed = True
 
-        for task in list(self._child_tasks):
-            task.cancel()
-        if self._read_task is not None and not self._read_task.done():
-            self._read_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self._read_task
-        self._read_task = None
+        try:
+            for task in list(self._child_tasks):
+                task.cancel()
+            if self._read_task is not None and not self._read_task.done():
+                self._read_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self._read_task
+            self._read_task = None
 
-        for bridge in self._sdk_mcp_bridges.values():
-            with suppress(Exception):
-                await bridge.aclose()
-        await self.transport.close()
-        # clean up
-        self.hook_callbacks.clear()
-        self.pending_control_responses.clear()
-        self.pending_control_results.clear()
-        self._messages.close()
+            for bridge in self._sdk_mcp_bridges.values():
+                with suppress(Exception):
+                    await bridge.aclose()
+        finally:
+            # Also when this is cancelled: the CLI must not stay behind, nor a waiting reader.
+            try:
+                await self.transport.close()
+            finally:
+                self.hook_callbacks.clear()
+                self.pending_control_responses.clear()
+                self.pending_control_results.clear()
+                self._messages.close()
 
     # Make Query an async context manager
     async def __aenter__(self) -> Self:
