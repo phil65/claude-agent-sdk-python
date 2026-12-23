@@ -1076,6 +1076,12 @@ class ClaudeSDKClient:
         - The final message in the collected list will always be the idle
           state-change message
 
+        **Background work:** the session stays ``running`` while a background sub-agent
+        runs, so the response goes on past the ``ResultMessage`` of the turn that
+        started it, up to the result of the turn that handles its outcome. Break at the
+        first ``ResultMessage`` to not wait. A background shell command does not keep
+        the session running.
+
         Yields:
             Message: Each message received
 
@@ -1088,7 +1094,12 @@ class ClaudeSDKClient:
                 return
 
     async def disconnect(self) -> None:
-        """Disconnect from Claude."""
+        """Disconnect from Claude.
+
+        Claude Code gets 5 seconds to exit once its input is closed. If it is still
+        working then, it is stopped, its unfinished work is lost and a warning is logged:
+        read ``receive_response()`` to its end first to let background sub-agents finish.
+        """
         if self._query:
             await self._query.close()
             self._query = None

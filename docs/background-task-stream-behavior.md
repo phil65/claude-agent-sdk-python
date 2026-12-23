@@ -9,7 +9,8 @@ CLI subprocess  ──stdout──▶  _read_messages()  ──▶  MemoryObject
 ```
 
 All messages — main agent, foreground subagents, background tasks — go through
-a single unbounded stream. `receive_response()` stops at the first `ResultMessage`.
+a single stream. `receive_response()` stops when the session is `idle`
+(`SessionStateChangedMessage`), not at the first `ResultMessage`.
 
 ## Foreground subagent (`background=False` or omitted)
 
@@ -43,19 +44,23 @@ Key properties:
 - Every tool call and result from the subagent is streamed individually
 - Full usage breakdown (per-token, per-tier) in the final `tool_use_result`
 
-## Background subagent (`background=True`)
+## Background subagent (`run_in_background: true`)
 
-The subagent runs concurrently. The CLI holds the main turn open until the
-background task completes — it does **not** send a `ResultMessage` for the main
-agent independently. The subagent's inner workings are opaque.
+The subagent runs concurrently. The turn that launched it ends with a `ResultMessage` of its
+own, but the session stays `running`. When the subagent finishes, the CLI starts another turn
+in which the main agent handles the outcome. The subagent's inner workings are opaque.
+Checked with CLI 2.1.357:
 
 ```
+SessionStateChanged       state: "running"
 AssistantMessage          tool_use: Agent {subagent_type, prompt, run_in_background: true}
+BackgroundTasksChanged    tasks: [the subagent]
 TaskStartedSystemMessage  task_id, task_type: "local_agent"
 UserMessage               tool_result:
                             tool_use_result.status: "async_launched"
                             tool_use_result.outputFile: /tmp/.../tasks/<id>.output
 AssistantMessage          main agent's immediate response (e.g. "DISPATCHED")
+ResultSuccessMessage      result of the launching turn
 
                           ... subagent runs (no individual messages visible) ...
 
@@ -66,9 +71,11 @@ TaskNotificationSystemMessage
                           task_id, status: "completed"
                           summary: one-line text
                           usage: {total_tokens, tool_uses, duration_ms}
-InitSystemMessage         new inner turn (main agent processes the completion)
+BackgroundTasksChanged    tasks: []
+InitSystemMessage         new turn (main agent processes the completion)
 AssistantMessage          main agent's response to the task result
-ResultSuccessMessage      single result for the whole turn
+ResultSuccessMessage      result of that turn
+SessionStateChanged       state: "idle"   ◀── receive_response() ends here
 ```
 
 Key properties:
@@ -78,14 +85,12 @@ Key properties:
 - `last_tool_name` in TaskProgress is the only hint at what the subagent did
 - The `outputFile` path can be read for the subagent's detailed output
 
-## ResultMessage count
+`receive_response()` reads through both results, which is what the Python SDK of Anthropic does
+with `wait_for_background_agents=True`. To not wait, break at the first `ResultMessage`; the
+later turn then shows up in the next read. A client that disconnects while the subagent still
+runs stops it: `disconnect()` waits 5 seconds, then stops the CLI and logs a warning.
 
-In both modes, the CLI emits exactly **one** `ResultMessage` per prompt turn.
-For background tasks, the CLI waits for the task to complete and the main agent
-to process the notification before sending it.
-
-This means `receive_response()` (which stops at the first `ResultMessage`) is
-safe — there is no orphaned second `ResultMessage` that could desync the stream.
+A background shell command (`Bash` with `run_in_background`) does not keep the session running.
 
 ## Foreground vs background summary
 
@@ -97,4 +102,4 @@ safe — there is no orphaned second `ResultMessage` that could desync the strea
 | Progress/notification messages | No | Yes (TaskProgress, TaskNotification) |
 | How result arrives | UserMessage with `tool_use_result` | TaskNotificationSystemMessage with summary |
 | Usage detail | Full token breakdown | Aggregate totals only |
-| ResultMessages per turn | 1 | 1 |
+| ResultMessages up to `idle` | 1 | 2 (launching turn, follow-up turn) |

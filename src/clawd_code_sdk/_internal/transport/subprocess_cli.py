@@ -2,10 +2,12 @@
 
 import asyncio
 from collections import deque
+import contextlib
 import json
 import logging
 from pathlib import Path
 import platform
+import time
 from typing import TYPE_CHECKING, Any
 
 import anyenv
@@ -36,6 +38,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_BUFFER_SIZE = 10 * 1024 * 1024  # 10MB buffer limit
+_EXIT_GRACE_SECONDS = 5.0
+"""How long ``close()`` lets the CLI exit by itself once its input is closed."""
 _STDERR_TAIL_LINES = 1000
 """stderr lines kept for the ProcessError message."""
 
@@ -204,6 +208,7 @@ class SubprocessCLITransport(Transport):
         Runs inside a shielded cancel scope so cleanup invoked from a cancelled
         task still closes stdin, waits for graceful exit, and escalates to
         SIGTERM/SIGKILL via ``StdioChannel.close()`` without orphaning the CLI.
+        Logs a warning if the CLI had to be stopped, as its unfinished work is lost.
         """
         channel = self._channel
         if channel is None:
@@ -211,12 +216,28 @@ class SubprocessCLITransport(Transport):
             return
 
         self._ready = False
+        was_running = channel.returncode is None
         with anyio.CancelScope(shield=True):
+            # Flushed first, so that a slow write doesn't count as the CLI's time to exit
+            with contextlib.suppress(ChannelClosedError, TimeoutError):
+                await channel.flush(5.0)
+            started = time.monotonic()
             await channel.close(
-                flush_timeout=5.0,
-                graceful_timeout=5.0,
+                flush_timeout=0.1,
+                graceful_timeout=_EXIT_GRACE_SECONDS,
                 terminate_timeout=5.0,
             )
+            # The channel doesn't say whether it had to signal the process: the exit code
+            # doesn't either (the CLI handles SIGTERM), but the time does.
+            if was_running and time.monotonic() - started >= _EXIT_GRACE_SECONDS:
+                logger.warning(
+                    "Claude Code (pid %s) was still running %.0f seconds after its input was "
+                    "closed, so it was stopped. Unfinished work was lost, such as a reply in "
+                    "progress or a background sub-agent. Read receive_response() to its end "
+                    "(it waits for background sub-agents) before disconnecting.",
+                    channel.pid,
+                    _EXIT_GRACE_SECONDS,
+                )
             self._channel = None
             self._exit_error = None
             self._read_error = None

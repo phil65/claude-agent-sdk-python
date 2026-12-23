@@ -100,11 +100,11 @@ the credential-store fix c80cb8b),
 
 Open, owner's decision (as of `469aea8`): merging the `sandbox` option into the `sandbox` block
 of `settings` key by key instead of replacing it (8411d8e, 18ae38e on top of it: `denyRead` over
-`allowRead`, relative paths and protection of the settings file); `receive_response()` waiting for
-background sub-agents (`wait_for_background_agents`) and a warning when closing stops a CLI that
-is still working (both cbb3dae).
+`allowRead`, relative paths and protection of the settings file).
 
-Taken, but differently: unknown message types are skipped only in the client's receive loop
+Taken, but differently: `wait_for_background_agents` (cbb3dae) is what `receive_response()` always
+does here, as it reads until `idle` and not to the first result; only its warning when closing stops
+a working CLI was ported. Unknown message types are skipped only in the client's receive loop
 (`parse_message` stays strict) and raise under `CLAWD_STRICT_MESSAGES`. The CLI version check reads
 `claude_code_version` from the initialize response (falling back to the first `system/init`
 message). Fine-grained tool streaming (upstream reverted its default: it can 400 on proxies and

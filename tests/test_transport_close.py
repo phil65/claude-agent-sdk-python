@@ -6,6 +6,7 @@ after close() returned.
 """
 
 import asyncio
+import logging
 import stat
 import sys
 import textwrap
@@ -17,6 +18,7 @@ import pytest
 
 from clawd_code_sdk._errors import ProcessError
 from clawd_code_sdk._internal.query import Query
+from clawd_code_sdk._internal.transport import subprocess_cli
 from clawd_code_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 from clawd_code_sdk.models import ClaudeAgentOptions
 
@@ -123,6 +125,42 @@ async def test_close_drains_stdout_while_the_cli_exits(tmp_path: Path) -> None:
     await transport.close()
     assert channel.returncode == 0
     assert loop.time() - start < 4
+
+
+def _busy_cli(tmp_path: Path) -> Path:
+    """A stand-in CLI that goes on working after stdin EOF, until SIGTERM (exit 0)."""
+    script = tmp_path / "busy-claude"
+    script.write_text(
+        textwrap.dedent(
+            f"""\
+            #!{sys.executable}
+            import signal, sys, time
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+            sys.stdin.read()
+            time.sleep(60)
+            """
+        )
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    return script
+
+
+@posix_only
+@pytest.mark.parametrize("busy", [True, False])
+async def test_close_warns_when_it_stops_a_working_cli(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    busy: bool,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(subprocess_cli, "_EXIT_GRACE_SECONDS", 2.0)
+    cli = _busy_cli(tmp_path) if busy else _fake_cli(tmp_path)
+    transport = SubprocessCLITransport(options=ClaudeAgentOptions(cli_path=cli))
+    await transport.connect()
+    await anyio.sleep(0.3)  # let the script install its signal handler
+    await transport.close()
+    assert ("was still running 2 seconds" in caplog.text) is busy
 
 
 async def test_stderr_tail_is_bounded() -> None:
