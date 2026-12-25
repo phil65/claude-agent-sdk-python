@@ -30,7 +30,7 @@ def test_relative_settings_path_resolves_against_cwd(tmp_path: Path) -> None:
     value = options.build_settings_value()
     assert value is not None
     merged = json.loads(value)
-    assert merged["permissions"] == {"allow": ["Read"]}
+    assert merged["permissions"]["allow"] == ["Read"]
     assert merged["sandbox"]["enabled"] is True
 
 

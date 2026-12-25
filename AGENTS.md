@@ -98,10 +98,6 @@ Deliberately not taken from upstream (as of `469aea8`): trio support, `SessionSt
 the credential-store fix c80cb8b),
 `client_app` label derivation, `--system-prompt-file`.
 
-Open, owner's decision (as of `469aea8`): merging the `sandbox` option into the `sandbox` block
-of `settings` key by key instead of replacing it (8411d8e, 18ae38e on top of it: `denyRead` over
-`allowRead`, relative paths and protection of the settings file).
-
 Taken, but differently: `wait_for_background_agents` (cbb3dae) is what `receive_response()` always
 does here, as it reads until `idle` and not to the first result; only its warning when closing stops
 a working CLI was ported. Unknown message types are skipped only in the client's receive loop
