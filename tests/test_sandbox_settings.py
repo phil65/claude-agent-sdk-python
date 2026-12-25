@@ -26,7 +26,9 @@ def test_missing_settings_file_raises(tmp_path: Path) -> None:
 
 def test_relative_settings_path_resolves_against_cwd(tmp_path: Path) -> None:
     (tmp_path / "s.json").write_text(json.dumps({"permissions": {"allow": ["Read"]}}))
-    options = ClaudeAgentOptions(settings="s.json", sandbox=_sandbox(), cwd=tmp_path)
+    options = ClaudeAgentOptions(
+        settings="s.json", sandbox=_sandbox(), cwd=tmp_path, settings_delivery="argv"
+    )
     value = options.build_settings_value()
     assert value is not None
     merged = json.loads(value)
@@ -42,7 +44,9 @@ def test_non_object_settings_file_raises(tmp_path: Path) -> None:
 
 
 def test_inline_settings_json_is_merged() -> None:
-    options = ClaudeAgentOptions(settings='{"model": "opus"}', sandbox=_sandbox())
+    options = ClaudeAgentOptions(
+        settings='{"model": "opus"}', sandbox=_sandbox(), settings_delivery="argv"
+    )
     value = options.build_settings_value()
     assert value is not None
     assert json.loads(value)["model"] == "opus"
@@ -64,7 +68,9 @@ def test_settings_path_without_sandbox_is_passed_through(tmp_path: Path) -> None
 def test_settings_model_sends_only_the_fields_set() -> None:
     """Schema defaults must not reach the flag layer, where they override settings files."""
     settings = ClaudeCodeSettings.model_validate({"model": "opus"})
-    options = ClaudeAgentOptions(settings=settings, sandbox=Sandbox(enabled=True))
+    options = ClaudeAgentOptions(
+        settings=settings, sandbox=Sandbox(enabled=True), settings_delivery="argv"
+    )
     value = options.build_settings_value()
     assert value is not None
     assert json.loads(value) == {"model": "opus", "sandbox": {"enabled": True}}
@@ -73,7 +79,9 @@ def test_settings_model_sends_only_the_fields_set() -> None:
 def test_settings_keep_their_json_names() -> None:
     """Not every key is camelCase, and environment variables may be ones the schema doesn't list."""
     data = {"autoMode": {"soft_deny": ["$defaults"]}, "env": {"MY_VAR": "1"}, "fastMode": True}
-    options = ClaudeAgentOptions(settings=ClaudeCodeSettings.model_validate(data))
+    options = ClaudeAgentOptions(
+        settings=ClaudeCodeSettings.model_validate(data), settings_delivery="argv"
+    )
     value = options.build_settings_value()
     assert value is not None
     assert json.loads(value) == data

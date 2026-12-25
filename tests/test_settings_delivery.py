@@ -53,7 +53,7 @@ class _InitializeTransport(Transport):
 
 def _options(**kwargs: Any) -> ClaudeAgentOptions:
     settings = '{"env": {"ANTHROPIC_API_KEY": "s3cret"}}'
-    return ClaudeAgentOptions(settings=settings, settings_delivery="initialize", **kwargs)
+    return ClaudeAgentOptions(settings=settings, **kwargs)
 
 
 def _initialize_request(transport: _InitializeTransport) -> dict[str, Any]:
@@ -70,9 +70,18 @@ def test_flags_announce_settings_and_keep_them_off_argv() -> None:
     assert not any("s3cret" in a for a in args)
 
 
-def test_default_delivery_is_argv() -> None:
+def test_default_delivery_is_initialize() -> None:
     options = _options(cli_path="/x/claude")
-    options.settings_delivery = "argv"
+    assert options.settings_delivery == "initialize"
+    args = to_cli_args(options)
+    assert "--await-initialize" in args
+    assert "--initialize-fields=settings" in args
+    assert "--settings" not in args
+    assert options.initialize_settings() == {"env": {"ANTHROPIC_API_KEY": "s3cret"}}
+
+
+def test_argv_delivery_uses_settings_flag() -> None:
+    options = _options(cli_path="/x/claude", settings_delivery="argv")
     args = to_cli_args(options)
     assert "--initialize-fields=settings" not in args
     assert json.loads(args[args.index("--settings") + 1]) == {

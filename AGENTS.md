@@ -108,7 +108,8 @@ Bedrock/Vertex 4.5 models) is `fine_grained_tool_streaming="auto"`: on for Anthr
 API only, decided like the CLI's provider selection (`uses_first_party_api` in
 `subprocess_utils.py`). The `can_use_tool` shadowing warning (#1081) names `on_permission`.
 `--await-initialize` on resumed launches (57b4e4b) goes to every CLI, not only a bundled one
-(`reads_initialize_at_launch` in `models/options.py`; minimum Claude Code 2.1.261,
-`MINIMUM_CLAUDE_CODE_VERSION`); its second part (keep stdin open after an empty prompt stream
+(`reads_initialize_at_launch` in `models/options.py`; minimum Claude Code 2.1.327 in
+`MINIMUM_CLAUDE_CODE_VERSION` for default `settings_delivery="initialize"`, 2.1.261 for
+`--await-initialize`); its second part (keep stdin open after an empty prompt stream
 while the CLI reruns a deferred call) has no counterpart: stdin stays open until `disconnect()`.
 The client takes `session_state` from the initialize answer instead.
