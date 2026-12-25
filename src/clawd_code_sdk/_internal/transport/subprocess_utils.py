@@ -310,6 +310,9 @@ def to_cli_args(options: ClaudeAgentOptions) -> list[str]:
     for flag, value in options.extra_args.items():
         if awaits_initialize and flag == "await-initialize":
             continue  # Passed above already
+        if options.sandbox is not None and (flag == "settings" or flag.startswith("settings=")):
+            # _merged_settings() handles it; a second --settings flag would replace its value.
+            continue
         if value is None:
             cmd.append(f"--{flag}")
         elif str(value).startswith("-"):

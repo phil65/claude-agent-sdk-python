@@ -336,8 +336,31 @@ class ClaudeAgentOptions:
     sandbox: Sandbox | None = None
     """Sandbox configuration for bash command isolation.
 
-    Filesystem and network restrictions are derived from permission rules (Read/Edit/WebFetch),
-    not from these sandbox settings.
+    When enabled, Bash commands run in a sandbox that limits what they can read, write
+    and reach; the ``filesystem``, ``network`` and ``credentials`` fields set those
+    limits. Claude Code's own tools, such as Read, Edit and WebFetch, follow permission
+    rules instead.
+
+    When ``settings`` also has a ``sandbox`` block, this option is merged over it key by
+    key: a field set here replaces the value from ``settings``, and omitted fields keep
+    it. The lists ``filesystem.denyRead``, ``filesystem.denyWrite``,
+    ``network.deniedDomains``, ``credentials.files`` and ``credentials.envVars`` are
+    combined instead, and ``ripgrep`` and ``network.tlsTerminate`` are replaced whole.
+    Values from ``settings`` that would defeat this option are dropped:
+    ``filesystem.disabled: true`` when this option configures ``filesystem``,
+    ``credentials.files`` or ``credentials.preset: "standard"`` without setting
+    ``disabled``; ``filesystem.allowRead`` paths at or inside this option's
+    ``filesystem.denyRead`` unless this option sets ``allowRead``; and
+    ``network.httpProxyPort`` / ``network.socksProxyPort`` when this option sets
+    ``network.allowedDomains``, non-empty ``network.deniedDomains`` or
+    ``network.strictAllowlist: true`` without setting that port.
+
+    With this option set, ``extra_args["settings"]`` is used when ``settings`` is unset
+    and is never sent as a second ``--settings`` flag. When settings come from a file,
+    the file is added to ``filesystem.denyWrite`` and gets an ``Edit`` ask rule (unless
+    starting in ``bypassPermissions`` mode), and its relative sandbox paths and
+    ``Read(/path)`` / ``Edit(/path)`` rules are resolved against the file's folder
+    (with relative allow entries dropped when this option sets ``filesystem.denyRead``).
     """
     debug_file: str | None = None
     """Write debug logs to a specific file path. Implicitly enables debug mode."""
@@ -490,7 +513,7 @@ class ClaudeAgentOptions:
         if isinstance(value, str):
             if not value.lstrip().startswith("{"):
                 return None  # A settings file path: the CLI reads the file itself
-            value = self._load_settings_for_sandbox_merge(value)
+            value, _ = self._load_settings_for_sandbox_merge(value)
         return value or None
 
     def _merged_settings(self) -> dict[str, Any] | str | None:
@@ -500,18 +523,30 @@ class ClaudeAgentOptions:
             A settings object, the ``settings`` string or path as given (no sandbox to
             merge), or None.
         """
+        from clawd_code_sdk._internal.sandbox_merge import (
+            _extra_arg_value,
+            make_paths_absolute,
+            merge_sandbox_settings,
+            protect_settings_file,
+            resolve_home,
+        )
         from clawd_code_sdk.models.settings import ClaudeCodeSettings as _Settings
 
+        settings_source: str | Path | _Settings | None = self.settings
+        if settings_source is None and self.sandbox is not None:
+            settings_source = _extra_arg_value(self.extra_args, "settings")
+
+        settings_file: Path | None = None
         # Resolve settings to a dict (or pass through as file path)
-        match self.settings:
+        match settings_source:
             case _Settings() as model:
                 # Only what the caller set: the schema's defaults would override the
                 # settings files, as --settings is the highest user-controlled layer
                 settings_obj = model.model_dump(
                     by_alias=True, exclude_unset=True, exclude_none=True
                 )
-            case str() | Path() as value if self.sandbox:
-                settings_obj = self._load_settings_for_sandbox_merge(value)
+            case str() | Path() as value if self.sandbox is not None:
+                settings_obj, settings_file = self._load_settings_for_sandbox_merge(value)
             case str() | Path() as path:  # No sandbox to merge, pass file path directly to CLI
                 return str(path)
             case None:
@@ -521,19 +556,33 @@ class ClaudeAgentOptions:
 
         # Merge sandbox settings
         if self.sandbox is not None:
-            settings_obj["sandbox"] = self.sandbox.model_dump(
+            sandbox_dict = self.sandbox.model_dump(
                 by_alias=True, exclude_unset=True, exclude_none=True
             )
+            if settings_file is not None:
+                make_paths_absolute(settings_obj, settings_file.parent, sandbox_dict)
+            settings_obj["sandbox"] = merge_sandbox_settings(
+                settings_obj.get("sandbox"),
+                sandbox_dict,
+                resolve_home(self.env),
+            )
+            if settings_file is not None:
+                protect_settings_file(settings_obj, settings_file, self)
 
         return settings_obj or None
 
-    def _load_settings_for_sandbox_merge(self, value: str | Path) -> dict[str, Any]:
+    def _load_settings_for_sandbox_merge(
+        self, value: str | Path
+    ) -> tuple[dict[str, Any], Path | None]:
         """Load ``settings`` (inline JSON or a file) so sandbox can be merged into it.
 
         Fails closed (upstream #1426): if the settings cannot be loaded, the CLI
         must not start with the sandbox settings alone, silently missing the
         caller's permission rules and hooks. A relative path is resolved against
         ``cwd``, as the CLI does when it reads the file itself.
+
+        Returns:
+            Tuple of ``(parsed_settings, resolved_file_path_or_none)``.
 
         Raises:
             CLIConnectionError: If the settings are missing, unreadable, invalid
@@ -549,22 +598,30 @@ class ClaudeAgentOptions:
                 msg = f"Inline settings JSON is invalid (line {e.lineno}, column {e.colno})"
                 raise CLIConnectionError(msg) from None
             source = "Inline settings JSON"
+            settings_file: Path | None = None
         else:
-            path = Path(value)
+            raw = value.strip() if isinstance(value, str) else value
+            path = Path(raw)
             if not path.is_absolute() and self.cwd is not None:
                 path = Path(self.cwd) / path
             try:
-                loaded = json.loads(path.read_text(encoding="utf-8"))
+                loaded = json.loads(path.read_text(encoding="utf-8-sig"))
             except OSError as e:
+                if "{" in str(value):
+                    # Probably malformed inline JSON, which can hold secrets. The
+                    # original error quotes it as the file name, so leave that out.
+                    msg = f"Cannot read settings: {e.strerror}"
+                    raise CLIConnectionError(msg) from None
                 msg = f"Cannot read settings file {path} to merge sandbox settings: {e}"
                 raise CLIConnectionError(msg) from e
             except json.JSONDecodeError as e:
                 msg = f"Settings file {path} is not valid JSON: {e}"
                 raise CLIConnectionError(msg) from e
             source = f"Settings file {path}"
+            settings_file = path.resolve()
         if not isinstance(loaded, dict):
             raise CLIConnectionError(f"{source} must contain a JSON object")
-        return loaded
+        return loaded, settings_file
 
     def initialize_mcp_servers(self) -> dict[str, dict[str, Any]] | None:
         """The servers to send in the initialize request, or None to send none there."""
