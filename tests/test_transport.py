@@ -141,15 +141,26 @@ class TestSubprocessCLITransport:
         assert "/path/to/settings.json" in cmd
 
     def test_build_command_with_settings_model(self):
-        """Test building CLI command with settings as ClaudeCodeSettings."""
+        """Test building CLI command with settings as ClaudeCodeSettings (argv delivery)."""
         settings = ClaudeCodeSettings(permissions=Permissions(allow=["Bash(ls:*)"]))
-        opts = ClaudeAgentOptions(settings=settings)
+        opts = ClaudeAgentOptions(settings=settings, settings_delivery="argv")
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
         assert "--settings" in cmd
         settings_idx = cmd.index("--settings")
         parsed = json.loads(cmd[settings_idx + 1])
         assert parsed["permissions"] == {"allow": ["Bash(ls:*)"]}
+
+    def test_settings_go_in_the_initialize_request_by_default(self):
+        """Inline settings (and env secrets) stay off argv by default."""
+        settings = ClaudeCodeSettings.model_validate({"env": {"API_TOKEN": "s3cret"}})
+        opts = ClaudeAgentOptions(settings=settings)
+        cmd = self._make_transport(options=opts)._build_command()
+        assert "--await-initialize" in cmd
+        assert "--initialize-fields=settings" in cmd
+        assert "--settings" not in cmd
+        assert "s3cret" not in " ".join(cmd)
+        assert opts.initialize_settings() == {"env": {"API_TOKEN": "s3cret"}}
 
     def test_build_command_with_extra_args(self):
         """Test building CLI command with extra_args for future flags."""
@@ -334,7 +345,7 @@ class TestSubprocessCLITransport:
                 allow_unix_sockets=["/var/run/docker.sock"],
             ),
         )
-        opts = ClaudeAgentOptions(sandbox=sandbox)
+        opts = ClaudeAgentOptions(sandbox=sandbox, settings_delivery="argv")
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
         # Should have --settings with sandbox merged in
@@ -355,7 +366,7 @@ class TestSubprocessCLITransport:
             permissions=Permissions(allow=["Bash(ls:*)"]),
         )
         sandbox = Sandbox(enabled=True, excluded_commands=["git", "docker"])
-        opts = ClaudeAgentOptions(settings=settings, sandbox=sandbox)
+        opts = ClaudeAgentOptions(settings=settings, sandbox=sandbox, settings_delivery="argv")
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
         # Should have merged settings
@@ -383,7 +394,7 @@ class TestSubprocessCLITransport:
     def test_build_command_sandbox_minimal(self):
         """Test sandbox with minimal configuration."""
         sandbox = Sandbox(enabled=True)
-        opts = ClaudeAgentOptions(sandbox=sandbox)
+        opts = ClaudeAgentOptions(sandbox=sandbox, settings_delivery="argv")
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
         assert "--settings" in cmd
@@ -405,7 +416,7 @@ class TestSubprocessCLITransport:
                 socks_proxy_port=8081,
             ),
         )
-        opts = ClaudeAgentOptions(sandbox=sandbox)
+        opts = ClaudeAgentOptions(sandbox=sandbox, settings_delivery="argv")
         transport = self._make_transport(options=opts)
         cmd = transport._build_command()
         settings_idx = cmd.index("--settings")

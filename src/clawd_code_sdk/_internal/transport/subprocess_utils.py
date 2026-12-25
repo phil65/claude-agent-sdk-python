@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MINIMUM_CLAUDE_CODE_VERSION = "2.1.261"
-"""Oldest supported CLI: ``--await-initialize``, passed on every resume, needs it."""
+MINIMUM_CLAUDE_CODE_VERSION = "2.1.327"
+"""Oldest supported CLI: inline ``settings`` in the initialize request need it."""
 
 
 def check_claude_version(version: str | None) -> None:

@@ -312,16 +312,16 @@ class ClaudeAgentOptions:
     - A ``ClaudeCodeSettings`` instance: serialized to JSON automatically.
     - ``None``: no explicit settings.
     """
-    settings_delivery: Literal["argv", "initialize"] = "argv"
+    settings_delivery: Literal["argv", "initialize"] = "initialize"
     """How inline ``settings`` (merged with ``sandbox``) reach Claude Code.
 
-    - ``"argv"`` (default): one ``--settings`` flag. Works with any Claude Code version, but
-      other users of the machine can read the command line, and settings can hold credentials
-      (``env``).
-    - ``"initialize"``: in the initialize request over stdin (the CLI is started with
-      ``--await-initialize --initialize-fields=settings``). Needs Claude Code 2.1.327 or newer;
-      connecting fails if the CLI does not confirm them (``settings_applied``). Don't also pass
-      ``--settings`` in ``extra_args``: the CLI refuses both.
+    - ``"initialize"`` (default): in the initialize request over stdin (the CLI is started with
+      ``--await-initialize --initialize-fields=settings``), so credentials in ``settings.env``
+      stay off the command line, where other users of the machine can read them. Needs Claude
+      Code 2.1.327 or newer; connecting fails if the CLI does not confirm them
+      (``settings_applied``). Don't also pass ``--settings`` in ``extra_args``: the CLI refuses
+      both.
+    - ``"argv"``: one ``--settings`` flag, for older Claude Code versions.
 
     A settings file path (without ``sandbox`` to merge) always goes on the command line, and a
     launch with ``--sdk-url`` in ``extra_args`` always uses ``--settings``.

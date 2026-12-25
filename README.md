@@ -12,8 +12,9 @@ uv add clawd-code-sdk
 **Prerequisites:**
 
 - Python 3.14+
-- Claude Code 2.1.261+ (`claude` on `PATH`, or `cli_path`); older versions get a warning at
-  connect, and a resumed session fails to start on them (`--await-initialize`)
+- Claude Code 2.1.327+ (`claude` on `PATH`, or `cli_path`); older versions get a warning at
+  connect, and inline `settings` / resumed sessions fail on them (`--await-initialize`,
+  `--initialize-fields=settings`; set `settings_delivery="argv"` for 2.1.261–2.1.326)
 
 ## Quick Start
 
