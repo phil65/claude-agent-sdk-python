@@ -19,6 +19,9 @@ SCOPES: dict[str, Any] = {
         SCOPES,
         {"others": {}},
         {**SCOPES, "claimed": {"usage_scope": "x", "utilization": 1.0, "at_limit": True}},
+        # The shape is internal to the CLI: a change must not make the message fail
+        {"others": {"x": {"utilization": None, "resets_at": "soon", "new": 1}}, "claimed": "x"},
+        {"others": None, "claimed": None, "new": []},
     ],
 )
 def test_rate_limit_usage_scopes(scopes: dict[str, Any]) -> None:
@@ -36,13 +39,21 @@ def test_rate_limit_usage_scopes(scopes: dict[str, Any]) -> None:
     ("subtype", "message_type"),
     [("success", ResultSuccessMessage), ("error_max_turns", ResultErrorMessage)],
 )
+@pytest.mark.parametrize(
+    "tool_calls",
+    [
+        {
+            "refused": {"read_only": 0, "sent": 0, "may_change": 2},
+            "not_refused": {"read_only": 3, "sent": 0, "may_change": 0},
+        },
+        {"refused": {"read_only": None, "new": "x"}, "not_refused": None, "new": 1},
+    ],
+)
 def test_result_tool_calls(
-    subtype: str, message_type: type[ResultSuccessMessage | ResultErrorMessage]
+    subtype: str,
+    message_type: type[ResultSuccessMessage | ResultErrorMessage],
+    tool_calls: dict[str, Any],
 ) -> None:
-    tool_calls = {
-        "refused": {"read_only": 0, "sent": 0, "may_change": 2},
-        "not_refused": {"read_only": 3, "sent": 0, "may_change": 0},
-    }
     data = {
         "type": "result",
         "subtype": subtype,
