@@ -89,6 +89,12 @@ class ClaudeCodeCommandInfo(ClaudeCodeBaseModel):
     host_line_runs_own: bool | None = None
     """Undocumented flag (CLI 2.1.341), not described upstream."""
 
+    source: str | None = None
+    """Where the command comes from, so far "project", "user", "synced" or "workflow".
+
+    Undocumented, CLI 2.1.358 sends it for some commands only.
+    """
+
 
 class ClaudeCodeAccountInfo(ClaudeCodeBaseModel):
     """Account information from Claude Code."""

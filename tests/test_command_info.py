@@ -21,6 +21,12 @@ def test_cli_2_1_341_command_fields() -> None:
     assert info.host_line_runs_own is True
 
 
+def test_cli_2_1_358_command_source() -> None:
+    command = {"name": "review", "description": "Review a PR", "argumentHint": ""}
+    assert ClaudeCodeCommandInfo.model_validate(command).source is None
+    assert ClaudeCodeCommandInfo.model_validate({**command, "source": "user"}).source == "user"
+
+
 def test_cli_2_1_341_initialize_fields() -> None:
     info = ClaudeCodeServerInfo.model_validate({
         "sandbox_enabled": False,
