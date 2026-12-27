@@ -493,6 +493,28 @@ class TestSandboxAllowRead:
             ("~/p/x", "~/p/**", True),
             ("~/p/x", "~/p/x-old", True),
             ("~/p/x", "~/q/*.md", True),
+            ("/p/x/**/", "/p/x/a", False),
+            ("/p/x/**/**", "/p/x/a", False),
+            ("/**", "/p", False),
+            # Wildcards in the denied path
+            ("~/.ssh/*", "~/.ssh/id_rsa", False),
+            ("~/.ssh/*", "~/.ssh/keys/a", False),
+            ("/p/*.env", "/p/a.env", False),
+            ("/p/*.env", "/P/.ENV", False),
+            ("/p/*.env", "/p/public", True),
+            ("/p/*.env", "/p/public/a.env", True),
+            ("/p/*.env", "/p", True),
+            ("/p/**/secret", "/p/secret", False),
+            ("/p/**/secret", "/p/a/b/secret/c", False),
+            ("/p/**/secret", "/p/a/b", True),
+            ("/p/x?", "/p/x1", False),
+            ("/p/x[12]", "/p/x3", True),
+            # Wildcards in both
+            ("/p/*.env", "/p/*", False),
+            ("/p/*.env", "/p/public/*", True),
+            ("/p/*.env", "/q/*.env", True),
+            ("/p/**/secret", "/p/a/*", False),
+            ("/p/**/secret", "/**", True),
         ],
     )
     def test_settings_entry(self, deny: str, allow: str, kept: bool) -> None:

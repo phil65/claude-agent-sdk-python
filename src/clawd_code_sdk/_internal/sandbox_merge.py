@@ -94,24 +94,31 @@ def _merge_sandbox_block(base: Any, option: dict[str, Any], path: str = "") -> d
 
 
 def _comparable_path(path: str, home: str) -> str:
-    """Make a sandbox path normal and lowercase, without ``~`` or a last ``/**``."""
+    """Make a sandbox path normal and lowercase, without ``~`` or ``/**`` at the end."""
     path = re.sub(r"^~(?=$|[\\/])", lambda _: home, path.strip())
-    path = os.path.normpath(re.sub(r"[\\/]\*\*$", "/", path))
+    path = os.path.normpath(re.sub(r"([\\/]+\*\*)+[\\/]*$", "/", path))
     return re.sub(r"^//+", "/", path).lower()
+
+
+def _with_parents(path: str) -> list[Path]:
+    return [Path(path), *Path(path).parents]
 
 
 def _reopens_any(allowed: str, denied_paths: list[str]) -> bool:
     """Whether Claude Code would let ``allowed`` re-open one of ``denied_paths``.
 
     It does for a path at or inside a denied one, and for a wildcard that may
-    match something there. A relative path counts too, because Claude Code reads
-    it from a temporary folder.
+    match something there. Denied paths can have wildcards too. A relative path
+    counts too, because Claude Code reads it from a temporary folder.
     """
     folder = re.sub(r"[^\\/]*[*?[].*$", "", allowed, flags=re.DOTALL)
+    allowed_paths = _with_parents(folder)
     return any(
         not Path(allowed).root
         or Path(folder).is_relative_to(denied)
-        or (folder != allowed and Path(denied).is_relative_to(folder))
+        or any(path.full_match(denied) for path in allowed_paths)
+        # The folder of a wildcard leads to the denied path.
+        or (folder != allowed and any(map(Path(folder).full_match, _with_parents(denied))))
         for denied in denied_paths
     )
 
