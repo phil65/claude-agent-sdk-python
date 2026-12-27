@@ -116,7 +116,8 @@ def _reopens_any(allowed: str, denied_paths: list[str]) -> bool:
     return any(
         not Path(allowed).root
         or Path(folder).is_relative_to(denied)
-        or any(path.full_match(denied) for path in allowed_paths)
+        # pathlib knows only [!a], not [^a].
+        or any(path.full_match(denied.replace("[^", "[!")) for path in allowed_paths)
         # The folder of a wildcard leads to the denied path.
         or (folder != allowed and any(map(Path(folder).full_match, _with_parents(denied))))
         for denied in denied_paths
