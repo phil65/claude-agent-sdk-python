@@ -19,12 +19,14 @@ if TYPE_CHECKING:
 
 # Lists in a sandbox block, by dotted path, that the sandbox option adds to
 # instead of replacing: the settings' entries come first, then the option's,
-# with repeated strings dropped. The option's value replaces every other list,
+# with repeated entries dropped. The option's value replaces every other list,
 # since combining an allow-list, `excludedCommands` or an `ignoreViolations`
 # entry's list would allow, exempt or hide more than the option chose.
 _SANDBOX_COMBINED_LISTS = frozenset({
     "filesystem.denyRead",
     "filesystem.denyWrite",
+    "filesystem.deny",
+    "filesystem.ask",
     "network.deniedDomains",
     "credentials.files",
     "credentials.envVars",
@@ -53,18 +55,11 @@ def _without_none(value: Any) -> Any:
 
 
 def _combine_sandbox_lists(base: list[Any], option: list[Any]) -> list[Any]:
-    """Return ``base`` followed by ``option``, dropping repeated strings.
-
-    Other entries, such as credential dicts, are all kept.
-    """
+    """Return ``base`` followed by ``option``, dropping repeated entries (objects by value)."""
     combined: list[Any] = []
-    seen: set[str] = set()
     for entry in [*base, *option]:
-        if isinstance(entry, str):
-            if entry in seen:
-                continue
-            seen.add(entry)
-        combined.append(entry)
+        if entry not in combined:
+            combined.append(entry)
     return combined
 
 
@@ -121,6 +116,22 @@ def _reopens_any(allowed: str, denied_paths: list[str]) -> bool:
     )
 
 
+def _closed_to_reads(filesystem: dict[str, Any]) -> list[str]:
+    """Return the paths that a sandbox ``filesystem`` block keeps commands from reading.
+
+    Claude Code lets ``allowRead`` re-open them, also those in ``deny`` and ``ask``.
+    ``allow`` and ``allowWrite`` re-open nothing.
+    """
+    paths = [*_list_at(filesystem, "denyRead")]
+    for entry in [*_list_at(filesystem, "deny"), *_list_at(filesystem, "ask")]:
+        if not isinstance(entry, dict):
+            paths.append(entry)
+        elif entry.get("access") != "write":
+            path = entry.get("path")
+            paths += path if isinstance(path, list) else [path]
+    return [path for path in paths if isinstance(path, str)]
+
+
 def resolve_home(env: Mapping[str, str]) -> str:
     """Return the home directory that Claude Code expands ``~`` to."""
     home_variable = "USERPROFILE" if os.name == "nt" else "HOME"
@@ -160,14 +171,9 @@ def merge_sandbox_settings(base: Any, sandbox: dict[str, Any], home: str) -> dic
         del merged_filesystem["disabled"]
 
     if isinstance(option_filesystem, dict) and isinstance(merged_filesystem, dict):
-        deny_read = option_filesystem.get("denyRead")
+        denied_paths = [_comparable_path(p, home) for p in _closed_to_reads(option_filesystem)]
         allow_read = merged_filesystem.get("allowRead")
-        if (
-            "allowRead" not in option_filesystem
-            and isinstance(deny_read, list)
-            and isinstance(allow_read, list)
-        ):
-            denied_paths = [_comparable_path(p, home) for p in deny_read if isinstance(p, str)]
+        if "allowRead" not in option_filesystem and denied_paths and isinstance(allow_read, list):
             merged_filesystem["allowRead"] = [
                 entry
                 for entry in allow_read
@@ -261,12 +267,13 @@ def _list_at(node: Any, *keys: str) -> list[Any]:
 def make_paths_absolute(settings: dict[str, Any], folder: Path, sandbox: Any) -> None:
     """Rewrite, in place, the paths that are relative to a settings file's folder.
 
-    Those that allow access are dropped if the sandbox option has a denyRead.
+    Those that allow access are dropped if the sandbox option keeps paths from being read.
     """
     # In settings sent as JSON text, Claude Code resolves them from a temporary folder.
     # Made absolute, an allowed path could reach a denied one, and through a link
     # no check would see it.
-    drop_allows = bool(_list_at(_without_none(sandbox), "filesystem", "denyRead"))
+    option_filesystem = _without_none(sandbox).get("filesystem")
+    drop_allows = isinstance(option_filesystem, dict) and bool(_closed_to_reads(option_filesystem))
 
     def absolute_path(path: Any) -> Any:
         if not isinstance(path, str):

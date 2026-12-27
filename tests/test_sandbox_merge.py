@@ -22,6 +22,9 @@ from clawd_code_sdk.models.settings import (
     SandboxCredentialsEnvVarsItem,
     SandboxCredentialsFilesItem,
     SandboxFilesystem,
+    SandboxFilesystemAllowEntry,
+    SandboxFilesystemAskEntry,
+    SandboxFilesystemDenyEntry,
     SandboxNetwork,
     SandboxNetworkTlsTerminate,
     SandboxRipgrep,
@@ -218,10 +221,7 @@ class TestSandboxMerge:
             "deniedDomains": ["bad.example", "old.example", "worse.example"]
         }
         assert result["credentials"] == {
-            "files": [
-                {"path": "~/.netrc", "mode": "deny"},
-                {"path": "~/.netrc", "mode": "deny"},
-            ],
+            "files": [{"path": "~/.netrc", "mode": "deny"}],
             "envVars": [
                 {"name": "TOKEN", "mode": "deny"},
                 {"name": "KEY", "mode": "deny"},
@@ -354,6 +354,9 @@ class TestSandboxFilesystemDisabled:
             {"credentials": {"files": [{"path": "~/.netrc", "mode": "deny"}]}},
             {"credentials": {"files": [{"path": "~/.aws", "mode": "mask"}]}},
             {"credentials": {"preset": "standard"}},
+            {"filesystem": {"allow": ["/tmp"]}},
+            {"filesystem": {"deny": ["~/.ssh"]}},
+            {"filesystem": {"ask": [{"path": "~/.ssh"}]}},
         ],
     )
     def test_settings_disabled_is_dropped_when_option_configures_filesystem(
@@ -401,6 +404,54 @@ class TestSandboxFilesystemDisabled:
             Sandbox(filesystem=SandboxFilesystem(deny_read=["~/.ssh"])),
         )
         assert result["filesystem"] == {"disabled": 1, "denyRead": ["~/.ssh"]}
+
+
+class TestSandboxAllowDenyAsk:
+    SETTINGS: ClassVar[dict[str, Any]] = {
+        "filesystem": {
+            "allow": ["/a", {"path": "/b"}],
+            "deny": ["/c", {"path": ["/d", "/e"], "access": "write"}],
+            "ask": ["/f", {"path": "/g", "reason": "why", "yesLasts": "session"}],
+        }
+    }
+
+    def test_deny_and_ask_are_combined(self) -> None:
+        option = SandboxFilesystem(
+            deny=[
+                "/c",
+                SandboxFilesystemDenyEntry(path=["/d", "/e"], access="write"),
+                SandboxFilesystemDenyEntry(path=["/d", "/e"]),
+                "/h",
+            ],
+            ask=[
+                SandboxFilesystemAskEntry(path="/g", reason="why", yes_lasts="session"),
+                SandboxFilesystemAskEntry(path="/g", access=None),
+                "/f",
+            ],
+        )
+        settings = self.SETTINGS["filesystem"]
+        assert merged_sandbox(self.SETTINGS, Sandbox(filesystem=option))["filesystem"] == {
+            "allow": settings["allow"],
+            "deny": [*settings["deny"], {"path": ["/d", "/e"]}, "/h"],
+            "ask": [*settings["ask"], {"path": "/g"}],
+        }
+
+    def test_allow_is_replaced(self) -> None:
+        option = SandboxFilesystem(allow=["/h", SandboxFilesystemAllowEntry(path=["/a", "/i"])])
+        assert merged_sandbox(self.SETTINGS, Sandbox(filesystem=option))["filesystem"] == {
+            **self.SETTINGS["filesystem"],
+            "allow": ["/h", {"path": ["/a", "/i"]}],
+        }
+
+    def test_none_keeps_the_settings_value(self) -> None:
+        option = SandboxFilesystem(allow=None, deny=None, ask=None)
+        assert merged_sandbox(self.SETTINGS, Sandbox(filesystem=option)) == self.SETTINGS
+
+    def test_allow_inside_a_denied_path_is_kept(self) -> None:
+        # A deny beats an allow in Claude Code, so it re-opens nothing.
+        option = SandboxFilesystem(deny=["/a"], deny_read=["/b"])
+        result = merged_sandbox(self.SETTINGS, Sandbox(filesystem=option))
+        assert result["filesystem"]["allow"] == self.SETTINGS["filesystem"]["allow"]
 
 
 class TestSandboxAllowRead:
@@ -459,6 +510,26 @@ class TestSandboxAllowRead:
             Sandbox(filesystem=SandboxFilesystem(deny_read=["~/p"])),
         )
         assert result["filesystem"]["allowRead"] == []
+
+    @pytest.mark.parametrize("key", ["deny", "ask"])
+    @pytest.mark.parametrize(
+        ("entries", "kept"),
+        [
+            (["/p/x"], ["/p/y", "/p/z"]),
+            ([{"path": "/p/x"}], ["/p/y", "/p/z"]),
+            (["/q", {"path": ["/p/x", "/p/y"]}], ["/p/z"]),
+            ([{"path": ["/p/x", "/p/y"], "access": "write"}], ["/p/x/a", "/p/y", "/p/z"]),
+            ([], ["/p/x/a", "/p/y", "/p/z"]),
+        ],
+    )
+    def test_settings_entry_that_reopens_deny_or_ask_is_dropped(
+        self, key: str, entries: list[Any], kept: list[str]
+    ) -> None:
+        result = merged_sandbox(
+            {"filesystem": {"allowRead": ["/p/x/a", "/p/y", "/p/z"]}},
+            Sandbox(filesystem=SandboxFilesystem.model_validate({key: entries})),
+        )
+        assert result["filesystem"]["allowRead"] == kept
 
     def test_allow_read_set_by_option_is_kept(self) -> None:
         result = merged_sandbox(
@@ -766,6 +837,17 @@ class TestRelativePaths:
         )
         assert sent["sandbox"]["filesystem"]["allow"] == ["/b", {"path": "/b"}]
         assert sent["sandbox"]["filesystem"]["deny"] == [f"{tmp_path}{os.sep}a"]
+
+    @pytest.mark.parametrize("key", ["deny", "ask"])
+    @pytest.mark.parametrize("access", [None, "write"])
+    def test_relative_allows_with_deny_or_ask_in_option(
+        self, tmp_path: Path, key: str, access: str | None
+    ) -> None:
+        option = SandboxFilesystem.model_validate({key: [{"path": "/d", "access": access}]})
+        content = {"sandbox": {"filesystem": {"allowRead": ["a", "/c"]}}}
+        sent = sent_settings(tmp_path, content, Sandbox(filesystem=option))
+        kept = [f"{tmp_path}{os.sep}a", "/c"] if access else ["/c"]
+        assert sent["sandbox"]["filesystem"]["allowRead"] == kept
 
     def test_other_entries_are_kept(self, tmp_path: Path) -> None:
         paths = ["/a", "//a", "~", " ~/a", str(tmp_path), 1]

@@ -343,14 +343,16 @@ class ClaudeAgentOptions:
 
     When ``settings`` also has a ``sandbox`` block, this option is merged over it key by
     key: a field set here replaces the value from ``settings``, and omitted fields keep
-    it. The lists ``filesystem.denyRead``, ``filesystem.denyWrite``,
-    ``network.deniedDomains``, ``credentials.files`` and ``credentials.envVars`` are
-    combined instead, and ``ripgrep`` and ``network.tlsTerminate`` are replaced whole.
+    it. The lists ``filesystem.denyRead``, ``filesystem.denyWrite``, ``filesystem.deny``,
+    ``filesystem.ask``, ``network.deniedDomains``, ``credentials.files`` and
+    ``credentials.envVars`` are combined instead, without duplicates, and ``ripgrep`` and
+    ``network.tlsTerminate`` are replaced whole.
     Values from ``settings`` that would defeat this option are dropped:
     ``filesystem.disabled: true`` when this option configures ``filesystem``,
     ``credentials.files`` or ``credentials.preset: "standard"`` without setting
     ``disabled``; ``filesystem.allowRead`` paths at or inside this option's
-    ``filesystem.denyRead`` unless this option sets ``allowRead``; and
+    ``filesystem.denyRead``, ``deny`` or ``ask`` (entries with ``access: "write"`` aside)
+    unless this option sets ``allowRead``; and
     ``network.httpProxyPort`` / ``network.socksProxyPort`` when this option sets
     ``network.allowedDomains``, non-empty ``network.deniedDomains`` or
     ``network.strictAllowlist: true`` without setting that port.
@@ -360,7 +362,12 @@ class ClaudeAgentOptions:
     the file is added to ``filesystem.denyWrite`` and gets an ``Edit`` ask rule (unless
     starting in ``bypassPermissions`` mode), and its relative sandbox paths and
     ``Read(/path)`` / ``Edit(/path)`` rules are resolved against the file's folder
-    (with relative allow entries dropped when this option sets ``filesystem.denyRead``).
+    (with relative allow entries dropped when this option keeps paths from being read).
+
+    ``filesystem.allow``, ``deny`` and ``ask`` take paths or objects with a ``path``.
+    ``deny`` closes a path for reads and writes, ``ask`` does so until the user allows it
+    (Claude Code 2.1.354 or later), and ``allow`` is the same as ``allowWrite``: it opens
+    nothing that a deny covers.
     """
     debug_file: str | None = None
     """Write debug logs to a specific file path. Implicitly enables debug mode."""

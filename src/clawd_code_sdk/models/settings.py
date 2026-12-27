@@ -2572,6 +2572,45 @@ class SandboxNetwork(WireNameModel):
     )
 
 
+class SandboxFilesystemAllowEntry(WireNameModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: (
+        Annotated[str, Field(min_length=1)]
+        | Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
+    ) = Field(description="One path or several")
+
+
+class SandboxFilesystemDenyEntry(WireNameModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: (
+        Annotated[str, Field(min_length=1)]
+        | Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
+    ) = Field(description="One path or several")
+    access: Literal["write"] | None = Field(
+        default=None,
+        description='Only "write", which leaves reads alone. Reads and writes if unset',
+    )
+
+
+class SandboxFilesystemAskEntry(WireNameModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: (
+        Annotated[str, Field(min_length=1)]
+        | Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1)]
+    ) = Field(description="One path or several")
+    access: Literal["write"] | None = Field(
+        default=None,
+        description='Only "write", which leaves reads alone. Reads and writes if unset',
+    )
+    reason: str | None = Field(default=None, description="Why, for the prompt")
+    yes_lasts: Literal["session"] | None = Field(
+        default=None, alias="yesLasts", description="A yes is never saved, and covers this session"
+    )
+
+
 class SandboxFilesystem(WireNameModel):
     """Filesystem access control for sandboxed commands. See https://code.claude.com/docs/en/sandboxing#filesystem-isolation"""
 
@@ -2605,6 +2644,18 @@ class SandboxFilesystem(WireNameModel):
     disabled: bool = Field(
         default=False,
         description="Skip filesystem isolation while keeping network isolation: sandboxed commands get unrestricted read and write access to the host filesystem, and network egress stays confined to network.allowedDomains. Only honored from user, managed, or CLI --settings settings (default: false). Requires Claude Code v2.1.216 or later. See https://code.claude.com/docs/en/sandboxing#disable-filesystem-isolation",
+    )
+    allow: list[Annotated[str, Field(min_length=1)] | SandboxFilesystemAllowEntry] | None = Field(
+        default=None,
+        description="Paths that sandboxed commands may write, each a path or an object with `path`. The same as allowWrite. It opens nothing that a deny covers: only allowRead does, for reads.",
+    )
+    deny: list[Annotated[str, Field(min_length=1)] | SandboxFilesystemDenyEntry] | None = Field(
+        default=None,
+        description='Paths that sandboxed commands may not read or write, each a path or an object with `path` and optionally `access: "write"`, which leaves reads alone. Like denyRead and denyWrite, but on Linux nothing that may be written inside such a path can be read either.',
+    )
+    ask: list[Annotated[str, Field(min_length=1)] | SandboxFilesystemAskEntry] | None = Field(
+        default=None,
+        description="Paths that stay closed to sandboxed commands until the user allows them on a prompt (Claude Code 2.1.354 or later), written as in deny. On Windows, or where nobody can be asked, they stay closed. A deny beats an ask, and an ask beats an allow.",
     )
 
 

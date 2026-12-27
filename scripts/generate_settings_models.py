@@ -27,6 +27,63 @@ SDK only sends ``ClaudeCodeSettings`` to the flag layer (``apply_flag_settings``
 whose ``effortLevel`` is ``EffortLevel`` including ``max`` (``applyFlagSettings`` in sdk.d.ts).
 """
 
+_SANDBOX_PATHS: dict[str, Any] = {
+    "description": "One path or several",
+    "anyOf": [
+        {"type": "string", "minLength": 1},
+        {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+    ],
+}
+_SANDBOX_ACCESS: dict[str, Any] = {
+    "description": 'Only "write", which leaves reads alone. Reads and writes if unset',
+    "enum": ["write"],
+}
+
+
+def _sandbox_path_list(
+    title: str, description: str, **properties: dict[str, Any]
+) -> dict[str, Any]:
+    """Schema of a list whose entries are a path or an object (``title``) with ``path``."""
+    entry = {
+        "title": title,
+        "type": "object",
+        "properties": {"path": _SANDBOX_PATHS, **properties},
+        "required": ["path"],
+        "additionalProperties": False,
+    }
+    items = {"anyOf": [{"type": "string", "minLength": 1}, entry]}
+    return {"type": "array", "items": items, "description": description}
+
+
+SANDBOX_FILESYSTEM_LISTS = {
+    "allow": _sandbox_path_list(
+        "SandboxFilesystemAllowEntry",
+        "Paths that sandboxed commands may write, each a path or an object with `path`. The same "
+        "as allowWrite. It opens nothing that a deny covers: only allowRead does, for reads.",
+    ),
+    "deny": _sandbox_path_list(
+        "SandboxFilesystemDenyEntry",
+        "Paths that sandboxed commands may not read or write, each a path or an object with "
+        '`path` and optionally `access: "write"`, which leaves reads alone. Like denyRead and '
+        "denyWrite, but on Linux nothing that may be written inside such a path can be read "
+        "either.",
+        access=_SANDBOX_ACCESS,
+    ),
+    "ask": _sandbox_path_list(
+        "SandboxFilesystemAskEntry",
+        "Paths that stay closed to sandboxed commands until the user allows them on a prompt "
+        "(Claude Code 2.1.354 or later), written as in deny. On Windows, or where nobody can be "
+        "asked, they stay closed. A deny beats an ask, and an ask beats an allow.",
+        access=_SANDBOX_ACCESS,
+        reason={"type": "string", "description": "Why, for the prompt"},
+        yesLasts={
+            "enum": ["session"],
+            "description": "A yes is never saved, and covers this session",
+        },
+    ),
+}
+"""Lists of ``sandbox.filesystem`` that SchemaStore lacks, as in the ``Settings`` of sdk.d.ts."""
+
 
 def _quote_placeholders(text: str) -> str:
     """Wrap words with `<placeholder>`s into code spans.
@@ -61,12 +118,20 @@ def _allow_flag_only_effort(schema: dict[str, Any]) -> None:
     levels += [level for level in FLAG_ONLY_EFFORT_LEVELS if level not in levels]
 
 
+def _add_sandbox_filesystem_lists(schema: dict[str, Any]) -> None:
+    """Add the lists that SchemaStore lacks (see SANDBOX_FILESYSTEM_LISTS)."""
+    filesystem = schema["properties"]["sandbox"]["properties"]["filesystem"]["properties"]
+    for name, definition in SANDBOX_FILESYSTEM_LISTS.items():
+        filesystem.setdefault(name, definition)
+
+
 def main() -> None:
     """Download the schema and generate the models."""
     with urlopen(SCHEMA_URL) as response:
         schema = json.load(response)
     _quote_descriptions(schema)
     _allow_flag_only_effort(schema)
+    _add_sandbox_filesystem_lists(schema)
     generated = oxmodel.generate(
         schema,
         alias_config=False,
