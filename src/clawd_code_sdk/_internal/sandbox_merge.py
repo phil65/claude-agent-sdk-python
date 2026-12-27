@@ -116,12 +116,33 @@ def _reopens_any(allowed: str, denied_paths: list[str]) -> bool:
     return any(
         not Path(allowed).root
         or Path(folder).is_relative_to(denied)
-        # pathlib knows only [!a], not [^a].
-        or any(path.full_match(denied.replace("[^", "[!")) for path in allowed_paths)
+        or any(path.full_match(denied) for path in allowed_paths)
         # The folder of a wildcard leads to the denied path.
         or (folder != allowed and any(map(Path(folder).full_match, _with_parents(denied))))
         for denied in denied_paths
     )
+
+
+def _without_reopening(entries: list[Any], denied: list[str], home: str) -> list[Any]:
+    """Return allow entries without the paths that would re-open one of ``denied``.
+
+    An entry is a path or ``{"path": path or list of paths}``. One left without paths is dropped.
+    """
+    # pathlib knows only [!a], not [^a].
+    denied_paths = [_comparable_path(path, home).replace("[^", "[!") for path in denied]
+    kept: list[Any] = []
+    for entry in entries:
+        paths = _list_at(entry, "path") or [entry.get("path") if isinstance(entry, dict) else entry]
+        remaining = [
+            p
+            for p in paths
+            if not isinstance(p, str) or not _reopens_any(_comparable_path(p, home), denied_paths)
+        ]
+        if remaining == paths:
+            kept.append(entry)
+        elif remaining:
+            kept.append({**entry, "path": remaining})
+    return kept
 
 
 def _closed_to_reads(filesystem: dict[str, Any]) -> list[str]:
@@ -183,15 +204,16 @@ def merge_sandbox_settings(base: Any, sandbox: dict[str, Any], home: str) -> dic
             if key in option_filesystem and other not in option_filesystem:
                 merged_filesystem.pop(other, None)
 
-        denied_paths = [_comparable_path(p, home) for p in _closed_to_reads(option_filesystem)]
-        allow_read = merged_filesystem.get("allowRead")
-        if "allowRead" not in option_filesystem and denied_paths and isinstance(allow_read, list):
-            merged_filesystem["allowRead"] = [
-                entry
-                for entry in allow_read
-                if not isinstance(entry, str)
-                or not _reopens_any(_comparable_path(entry, home), denied_paths)
-            ]
+        # What allows writes also allows reads in a denyRead, but not in a deny or ask.
+        deny_read = [p for p in _list_at(option_filesystem, "denyRead") if isinstance(p, str)]
+        for key, denied in (
+            ("allowRead", _closed_to_reads(option_filesystem)),
+            ("allow", deny_read),
+            ("allowWrite", deny_read),
+        ):
+            entries = merged_filesystem.get(key)
+            if key not in option_filesystem and denied and isinstance(entries, list):
+                merged_filesystem[key] = _without_reopening(entries, denied, home)
 
     option_network = option.get("network")
     merged_network = merged.get("network")

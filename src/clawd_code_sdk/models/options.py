@@ -353,7 +353,8 @@ class ClaudeAgentOptions:
     ``credentials.files`` or ``credentials.preset: "standard"`` without setting
     ``disabled``; ``filesystem.allowRead`` paths at or inside this option's
     ``filesystem.denyRead``, ``deny`` or ``ask`` (entries with ``access: "write"`` aside)
-    unless this option sets ``allowRead``; and
+    unless this option sets ``allowRead``; ``filesystem.allow`` and ``allowWrite`` paths at
+    or inside this option's ``filesystem.denyRead``, since they allow reads too; and
     ``network.httpProxyPort`` / ``network.socksProxyPort`` when this option sets
     ``network.allowedDomains``, non-empty ``network.deniedDomains`` or
     ``network.strictAllowlist: true`` without setting that port.
@@ -369,8 +370,9 @@ class ClaudeAgentOptions:
     ``filesystem.allow``, ``deny`` and ``ask`` take paths or objects with a ``path``.
     ``deny`` closes a path for reads and writes, ``ask`` does so until the user allows it
     (Claude Code 2.1.354 or later). Both beat ``allow`` / ``allowWrite``, but ``denyRead``
-    doesn't: a path inside it that may be written can be read too, also if ``settings``
-    allows it. Use ``deny`` to keep a path closed.
+    doesn't: a path inside it that may be written can be read too, also if an ``Edit(...)``
+    allow rule in ``settings`` allows it. Use ``deny`` to keep a path closed. Settings files
+    that Claude Code loads itself (see ``setting_sources``) aren't checked for any of this.
 
     Paths in this option have to be absolute or start with ``~/``. Claude Code doesn't
     resolve others against ``cwd``: a relative ``deny`` protects nothing there.

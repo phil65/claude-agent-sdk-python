@@ -516,6 +516,8 @@ class TestSandboxAllowRead:
             ("/p/*.env", "/p/*", False),
             ("/p/*.env", "/p/public/*", True),
             ("/p/*.env", "/q/*.env", True),
+            ("/p/[^a]/secret", "/p/b/*", False),
+            ("/p/[^a]/secret", "/p/a/*", True),
             ("/p/**/secret", "/p/a/*", False),
             ("/p/**/secret", "/**", True),
         ],
@@ -581,6 +583,54 @@ class TestSandboxAllowRead:
             Sandbox(filesystem=SandboxFilesystem(deny_read=["~/p"], allow_read=["~/p/a"])),
         )
         assert result["filesystem"]["allowRead"] == ["~/p/a"]
+
+
+class TestSandboxAllowWriteInDenyRead:
+    """Claude Code lets commands read what they may write, also inside a denyRead."""
+
+    @pytest.mark.parametrize("key", ["allow", "allowWrite"])
+    def test_settings_paths_in_a_denied_one_are_dropped(self, key: str) -> None:
+        result = merged_sandbox(
+            {"filesystem": {key: ["~/p", "~/p/a", "~/p/*", "~", "~/q"]}},
+            Sandbox(filesystem=SandboxFilesystem(deny_read=["~/p"])),
+        )
+        assert result["filesystem"][key] == ["~", "~/q"]
+
+    def test_paths_of_an_entry_are_dropped_one_by_one(self) -> None:
+        allow = [{"path": "/p/a"}, {"path": ["/p/a", "/q"]}, {"path": ["/p"]}, {"path": "/q"}]
+        result = merged_sandbox(
+            {"filesystem": {"allow": allow}},
+            Sandbox(filesystem=SandboxFilesystem(deny_read=["/p"])),
+        )
+        assert result["filesystem"]["allow"] == [{"path": ["/q"]}, {"path": "/q"}]
+
+    def test_malformed_entries_are_kept(self) -> None:
+        # Claude Code reports them.
+        allow = [["/p/a", "/q"], 1, None, {}, {"path": []}, {"path": 1}]
+        result = merged_sandbox(
+            {"filesystem": {"allow": allow}},
+            Sandbox(filesystem=SandboxFilesystem(deny_read=["/p"])),
+        )
+        assert result["filesystem"]["allow"] == allow
+
+    @pytest.mark.parametrize("key", ["allow", "allowWrite"])
+    def test_paths_set_by_option_are_kept(self, key: str) -> None:
+        option = SandboxFilesystem.model_validate({"denyRead": ["/p"], key: ["/p/a"]})
+        result = merged_sandbox(
+            {"filesystem": {"allow": ["/p/b"], "allowWrite": ["/p/c"]}},
+            Sandbox(filesystem=option),
+        )
+        assert result["filesystem"] == {"denyRead": ["/p"], key: ["/p/a"]}
+
+    @pytest.mark.parametrize("key", ["deny", "ask", "denyWrite"])
+    def test_other_denials_keep_them(self, key: str) -> None:
+        # These beat what allows writes, so nothing is re-opened.
+        allows = {"allow": ["/p/a"], "allowWrite": ["/p/b"]}
+        result = merged_sandbox(
+            {"filesystem": allows},
+            Sandbox(filesystem=SandboxFilesystem.model_validate({key: ["/p"]})),
+        )
+        assert result["filesystem"] == {**allows, key: ["/p"]}
 
 
 class TestSandboxProxyPorts:
