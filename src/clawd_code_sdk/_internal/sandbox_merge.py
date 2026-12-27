@@ -278,6 +278,15 @@ def make_paths_absolute(settings: dict[str, Any], folder: Path, sandbox: Any) ->
             return path
         return f"{folder}{os.sep}{stripped}"
 
+    def absolute_entry(entry: Any) -> Any:
+        # A path, or {"path": path or list of paths, ...}.
+        if not isinstance(entry, dict) or "path" not in entry:
+            return absolute_path(entry)
+        path = entry["path"]
+        if isinstance(path, list):
+            return {**entry, "path": [absolute_path(item) for item in path]}
+        return {**entry, "path": absolute_path(path)}
+
     def absolute_rule(rule: Any) -> Any:
         # In a rule, /a starts from the file's folder, and //a is absolute.
         if isinstance(rule, str) and re.match(r"(Read|Edit)\(/(?!/)", rule):
@@ -289,6 +298,9 @@ def make_paths_absolute(settings: dict[str, Any], folder: Path, sandbox: Any) ->
         (("sandbox", "filesystem", "allowWrite"), absolute_path),
         (("sandbox", "filesystem", "denyRead"), absolute_path),
         (("sandbox", "filesystem", "denyWrite"), absolute_path),
+        (("sandbox", "filesystem", "allow"), absolute_entry),
+        (("sandbox", "filesystem", "deny"), absolute_entry),
+        (("sandbox", "filesystem", "ask"), absolute_entry),
         (("permissions", "allow"), absolute_rule),
         (("permissions", "ask"), absolute_rule),
         (("permissions", "deny"), absolute_rule),

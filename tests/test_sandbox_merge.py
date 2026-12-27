@@ -733,6 +733,40 @@ class TestRelativePaths:
         assert sent["sandbox"]["filesystem"]["allowRead"] == []
         assert sent["sandbox"]["filesystem"]["allowWrite"] == ["/c"]
 
+    def test_paths_in_allow_deny_and_ask_are_absolute(self, tmp_path: Path) -> None:
+        # Lists of Claude Code 2.1.354+: a path or {"path": path or paths, ...}.
+        content = {
+            "sandbox": {
+                "filesystem": {
+                    "allow": ["a", {"path": "/b"}],
+                    "deny": ["a", {"path": ["a", "~/b"], "access": "write"}],
+                    "ask": [{"path": "a", "reason": "why"}, 1, {"other": "a"}],
+                }
+            }
+        }
+        path = f"{tmp_path}{os.sep}a"
+        filesystem = sent_settings(tmp_path, content)["sandbox"]["filesystem"]
+        assert filesystem["allow"] == [path, {"path": "/b"}]
+        assert filesystem["deny"] == [path, {"path": [path, "~/b"], "access": "write"}]
+        assert filesystem["ask"] == [{"path": path, "reason": "why"}, 1, {"other": "a"}]
+
+    def test_relative_allow_entries_are_dropped_when_option_denies_reads(
+        self, tmp_path: Path
+    ) -> None:
+        content = {
+            "sandbox": {
+                "filesystem": {
+                    "allow": ["a", "/b", {"path": ["/b", "a"]}, {"path": "/b"}],
+                    "deny": ["a"],
+                }
+            }
+        }
+        sent = sent_settings(
+            tmp_path, content, Sandbox(filesystem=SandboxFilesystem(deny_read=["/d"]))
+        )
+        assert sent["sandbox"]["filesystem"]["allow"] == ["/b", {"path": "/b"}]
+        assert sent["sandbox"]["filesystem"]["deny"] == [f"{tmp_path}{os.sep}a"]
+
     def test_other_entries_are_kept(self, tmp_path: Path) -> None:
         paths = ["/a", "//a", "~", " ~/a", str(tmp_path), 1]
         rules = ["Read(//a)", "Read(~/a)", "Read(./a)", "Read", "Bash(/bin/ls)", 1]
