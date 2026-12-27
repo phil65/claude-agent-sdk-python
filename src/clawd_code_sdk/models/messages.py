@@ -198,6 +198,8 @@ class RateLimitInfo(ClaudeCodeBaseModel):
     has_chargeable_saved_payment_method: bool | None = None
     unified_windows: dict[str, Any] | None = None
     """Per-window utilization/status (e.g. ``five_hour``, ``seven_day``); undocumented."""
+    usage_scopes: dict[str, Any] | None = None
+    """Limits per scope, with ``at_limit`` for each; undocumented (CLI 2.1.358)."""
 
 
 class SDKPermissionDenial(TypedDict):
@@ -584,6 +586,9 @@ class BaseResultMessage(BaseMessage):
     tool_schema_build_detail: dict[str, float] | None = None
     message_normalization_detail: dict[str, float] | None = None
     request_build_detail: dict[str, float] | None = None
+    tool_calls: dict[str, Any] | None = None
+    """Counts of tool calls, e.g. ``refused`` ones by ``read_only`` / ``may_change``;
+    undocumented (CLI 2.1.358)."""
 
 
 class ResultSuccessMessage(BaseResultMessage):

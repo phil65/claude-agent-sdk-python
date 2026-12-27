@@ -3,6 +3,11 @@
 The CLI added undocumented fields; strict (test) mode rejected every initialize response.
 """
 
+from clawd_code_sdk.models.messages import (
+    RateLimitInfo,
+    ResultErrorMessage,
+    ResultSuccessMessage,
+)
 from clawd_code_sdk.models.server_info import ClaudeCodeCommandInfo, ClaudeCodeServerInfo
 
 
@@ -53,3 +58,14 @@ def test_cli_2_1_341_message_fields() -> None:
         "written_at": "2026-12-10T16:52:17.143Z",
     })
     assert msg.written_at == "2026-12-10T16:52:17.143Z"
+
+
+def test_cli_2_1_358_rate_limit_scopes() -> None:
+    scopes = {"others": {"1": {"at_limit": False}}}
+    info = RateLimitInfo.model_validate({"status": "allowed", "usageScopes": scopes})
+    assert info.usage_scopes == scopes
+
+
+def test_cli_2_1_358_result_tool_calls() -> None:
+    assert "tool_calls" in ResultSuccessMessage.model_fields
+    assert "tool_calls" in ResultErrorMessage.model_fields
