@@ -171,6 +171,11 @@ def merge_sandbox_settings(base: Any, sandbox: dict[str, Any], home: str) -> dic
         del merged_filesystem["disabled"]
 
     if isinstance(option_filesystem, dict) and isinstance(merged_filesystem, dict):
+        # Two names for one list, so setting either replaces both.
+        for key, other in (("allow", "allowWrite"), ("allowWrite", "allow")):
+            if key in option_filesystem and other not in option_filesystem:
+                merged_filesystem.pop(other, None)
+
         denied_paths = [_comparable_path(p, home) for p in _closed_to_reads(option_filesystem)]
         allow_read = merged_filesystem.get("allowRead")
         if "allowRead" not in option_filesystem and denied_paths and isinstance(allow_read, list):

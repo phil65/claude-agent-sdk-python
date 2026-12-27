@@ -346,7 +346,8 @@ class ClaudeAgentOptions:
     it. The lists ``filesystem.denyRead``, ``filesystem.denyWrite``, ``filesystem.deny``,
     ``filesystem.ask``, ``network.deniedDomains``, ``credentials.files`` and
     ``credentials.envVars`` are combined instead, without duplicates, and ``ripgrep`` and
-    ``network.tlsTerminate`` are replaced whole.
+    ``network.tlsTerminate`` are replaced whole. ``filesystem.allow`` and
+    ``filesystem.allowWrite`` are two names for one list: setting either replaces both.
     Values from ``settings`` that would defeat this option are dropped:
     ``filesystem.disabled: true`` when this option configures ``filesystem``,
     ``credentials.files`` or ``credentials.preset: "standard"`` without setting

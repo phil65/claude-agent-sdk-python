@@ -363,10 +363,10 @@ class TestSandboxFilesystemDisabled:
         self, option: dict[str, Any]
     ) -> None:
         result = merge_sandbox_settings(
-            {"filesystem": {"disabled": True, "allowWrite": ["/tmp"]}}, option, "/home/u"
+            {"filesystem": {"disabled": True, "denyWrite": ["/tmp"]}}, option, "/home/u"
         )
         assert "disabled" not in result["filesystem"]
-        assert result["filesystem"]["allowWrite"] == ["/tmp"]
+        assert result["filesystem"]["denyWrite"] == ["/tmp"]
 
     @pytest.mark.parametrize(
         "option",
@@ -442,6 +442,25 @@ class TestSandboxAllowDenyAsk:
             **self.SETTINGS["filesystem"],
             "allow": ["/h", {"path": ["/a", "/i"]}],
         }
+
+    @pytest.mark.parametrize(
+        ("option", "expected"),
+        [
+            ({"allow": ["/x"]}, {"allow": ["/x"]}),
+            ({"allowWrite": []}, {"allowWrite": []}),
+            ({"allow": ["/x"], "allowWrite": ["/y"]}, {"allow": ["/x"], "allowWrite": ["/y"]}),
+            ({"allow": None}, {"allow": ["/a"], "allowWrite": ["/b"]}),
+            ({"allow": None, "allowWrite": ["/y"]}, {"allowWrite": ["/y"]}),
+        ],
+    )
+    def test_allow_and_allow_write_are_replaced_together(
+        self, option: dict[str, Any], expected: dict[str, Any]
+    ) -> None:
+        result = merged_sandbox(
+            {"filesystem": {"allow": ["/a"], "allowWrite": ["/b"]}},
+            Sandbox(filesystem=SandboxFilesystem.model_validate(option)),
+        )
+        assert result["filesystem"] == expected
 
     def test_none_keeps_the_settings_value(self) -> None:
         option = SandboxFilesystem(allow=None, deny=None, ask=None)
