@@ -31,7 +31,7 @@ name = "Upstream Python SDK (claude-agent-sdk-python)"
 type = "github-commits"
 repo = "anthropics/claude-agent-sdk-python"
 branch = "main"
-pin = "c80cb8b"
+pin = "6194733"
 code = ["src/clawd_code_sdk/_internal/", "src/clawd_code_sdk/models/"]
 
 [[tasks]]

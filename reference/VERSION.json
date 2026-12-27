@@ -1,6 +1,6 @@
 {
   "package": "@anthropic-ai/claude-agent-sdk",
-  "version": "0.3.357",
+  "version": "0.3.358",
   "files": [
     "sdk.d.ts",
     "sdk-tools.d.ts"

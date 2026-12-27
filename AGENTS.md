@@ -67,10 +67,10 @@ CLI discovery. Releases: tag `vX.Y.Z`, the tag's Build run publishes via PyPI Tr
 
 | Spec | URL | Targets | Code | Update check |
 |---|---|---|---|---|
-| Claude Code CLI (stream-json / control protocol) | https://code.claude.com/docs/en/cli-reference | CLI 2.1.357 (`__cli_version__` in `src/clawd_code_sdk/__init__.py`) | `src/clawd_code_sdk/_internal/transport/`, `src/clawd_code_sdk/_internal/query.py`, `parse_message` in `src/clawd_code_sdk/client.py` | https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md; bump with `python scripts/update_cli_version.py <version>` |
-| Claude Agent SDK TypeScript types (reference for the models) | https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk | `@anthropic-ai/claude-agent-sdk` 0.3.357 (`reference/VERSION.json`; npm dist-tags `latest` and `next` when synced) | `reference/sdk.d.ts`, `reference/sdk-tools.d.ts`, `src/clawd_code_sdk/models/` | `python scripts/update_sdk_reference.py`, then `python scripts/diff_sdk_reference.py --git-rev HEAD` |
-| Claude Code settings JSON schema | https://json.schemastore.org/claude-code-settings.json | SchemaStore revision `5e3e906` (2026-11-28), checked unchanged 2026-12-23 | `src/clawd_code_sdk/models/settings.py` (generated with [oxmodel](https://github.com/phil65/oxmodel) by `scripts/generate_settings_models.py`) | `python scripts/generate_settings_models.py` and diff; https://code.claude.com/docs/en/settings |
-| Upstream Python SDK (`claude-agent-sdk-python`, reviewed for fixes, not merged) | https://github.com/anthropics/claude-agent-sdk-python | last reviewed `469aea8` (2026-12-23, after upstream v0.2.193); fork point `05d2eb4` (2026-01-17) | whole package (`_internal/transport/`, `_internal/query.py`, `models/`) | `scripts/upstream_since.sh`, see "Upstream sync" below |
+| Claude Code CLI (stream-json / control protocol) | https://code.claude.com/docs/en/cli-reference | CLI 2.1.358 (`__cli_version__` in `src/clawd_code_sdk/__init__.py`) | `src/clawd_code_sdk/_internal/transport/`, `src/clawd_code_sdk/_internal/query.py`, `parse_message` in `src/clawd_code_sdk/client.py` | https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md; bump with `python scripts/update_cli_version.py <version>` |
+| Claude Agent SDK TypeScript types (reference for the models) | https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk | `@anthropic-ai/claude-agent-sdk` 0.3.358 (`reference/VERSION.json`; npm dist-tags `latest` and `next` when synced) | `reference/sdk.d.ts`, `reference/sdk-tools.d.ts`, `src/clawd_code_sdk/models/` | `python scripts/update_sdk_reference.py`, then `python scripts/diff_sdk_reference.py --git-rev HEAD` |
+| Claude Code settings JSON schema | https://json.schemastore.org/claude-code-settings.json | SchemaStore revision `5e3e906` (2026-11-28), checked unchanged 2026-12-27 | `src/clawd_code_sdk/models/settings.py` (generated with [oxmodel](https://github.com/phil65/oxmodel) by `scripts/generate_settings_models.py`) | `python scripts/generate_settings_models.py` and diff; https://code.claude.com/docs/en/settings |
+| Upstream Python SDK (`claude-agent-sdk-python`, reviewed for fixes, not merged) | https://github.com/anthropics/claude-agent-sdk-python | last reviewed `6194733` (2026-12-27, upstream v0.2.205); fork point `05d2eb4` (2026-01-17) | whole package (`_internal/transport/`, `_internal/query.py`, `models/`) | `scripts/upstream_since.sh`, see "Upstream sync" below |
 
 ## Upstream sync
 
@@ -87,14 +87,17 @@ Review, about monthly or before a minor release:
    anyio/trio, stdin always open, skills and agents in the initialize request).
 3. Port clear bug fixes and protocol additions with tests, one small commit each, with
    `Upstream: <sha>` in the message. Features and design differences go to the owner.
-4. Record the newest reviewed upstream sha and date in the table above (`last reviewed`).
+4. Record the newest reviewed upstream sha and date in the table above (`last reviewed`), and the
+   sha as `pin` of the upstream watcher in `.repodeck.toml`.
 
 Protocol updates (independent of upstream Python): `python scripts/update_sdk_reference.py`
 (diff in `reference/CHANGES.md`), port the delta to `models/`, then
 `python scripts/update_cli_version.py <version>` with the matching CLI version, and check the
-CLI changelog for SDK-relevant entries. Update both rows above.
+CLI changelog for SDK-relevant entries. Update both rows above. The CLI also sends fields that the
+types leave out (strict parsing finds them): its binary has their descriptions as text that starts
+with `@internal`.
 
-Deliberately not taken from upstream (as of `469aea8`): trio support, `SessionStore` mirroring (and its `--continue` fix 6a1d71e,
+Deliberately not taken from upstream (as of `6194733`): trio support, `SessionStore` mirroring (and its `--continue` fix 6a1d71e,
 the credential-store fix c80cb8b),
 `client_app` label derivation, `--system-prompt-file`.
 
