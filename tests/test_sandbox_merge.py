@@ -468,7 +468,7 @@ class TestSandboxAllowDenyAsk:
 
     def test_allow_inside_a_denied_path_is_kept(self) -> None:
         # A deny beats an allow in Claude Code, so it re-opens nothing.
-        option = SandboxFilesystem(deny=["/a"], deny_read=["/b"])
+        option = SandboxFilesystem(deny=["/a", "/b"])
         result = merged_sandbox(self.SETTINGS, Sandbox(filesystem=option))
         assert result["filesystem"]["allow"] == self.SETTINGS["filesystem"]["allow"]
 
@@ -868,7 +868,7 @@ class TestRelativePaths:
         content = {
             "sandbox": {
                 "filesystem": {
-                    "allow": ["a", "/b", {"path": ["/b", "a"]}, {"path": "/b"}],
+                    "allow": ["a", "/b", {"path": ["/b", "a"]}, {"path": ["a"]}, {"path": "/b"}],
                     "deny": ["a"],
                 }
             }
@@ -876,7 +876,7 @@ class TestRelativePaths:
         sent = sent_settings(
             tmp_path, content, Sandbox(filesystem=SandboxFilesystem(deny_read=["/d"]))
         )
-        assert sent["sandbox"]["filesystem"]["allow"] == ["/b", {"path": "/b"}]
+        assert sent["sandbox"]["filesystem"]["allow"] == ["/b", {"path": ["/b"]}, {"path": "/b"}]
         assert sent["sandbox"]["filesystem"]["deny"] == [f"{tmp_path}{os.sep}a"]
 
     @pytest.mark.parametrize("key", ["deny", "ask"])
@@ -885,10 +885,16 @@ class TestRelativePaths:
         self, tmp_path: Path, key: str, access: str | None
     ) -> None:
         option = SandboxFilesystem.model_validate({key: [{"path": "/d", "access": access}]})
-        content = {"sandbox": {"filesystem": {"allowRead": ["a", "/c"]}}}
+        allows = {"allowRead": ["a", "/c"], "allowWrite": ["a"], "allow": ["a", {"path": ["a"]}]}
+        content = {"permissions": {"allow": ["Edit(/a)"]}, "sandbox": {"filesystem": allows}}
         sent = sent_settings(tmp_path, content, Sandbox(filesystem=option))
-        kept = [f"{tmp_path}{os.sep}a", "/c"] if access else ["/c"]
-        assert sent["sandbox"]["filesystem"]["allowRead"] == kept
+        path = f"{tmp_path}{os.sep}a"
+        filesystem = sent["sandbox"]["filesystem"]
+        assert filesystem["allowRead"] == ([path, "/c"] if access else ["/c"])
+        # A deny or ask beats what allows writes
+        assert filesystem["allowWrite"] == [path]
+        assert filesystem["allow"] == [path, {"path": [path]}]
+        assert sent["permissions"]["allow"] == [f"Edit({rule_path(tmp_path)}/a)"]
 
     def test_other_entries_are_kept(self, tmp_path: Path) -> None:
         paths = ["/a", "//a", "~", " ~/a", str(tmp_path), 1]

@@ -363,12 +363,17 @@ class ClaudeAgentOptions:
     the file is added to ``filesystem.denyWrite`` and gets an ``Edit`` ask rule (unless
     starting in ``bypassPermissions`` mode), and its relative sandbox paths and
     ``Read(/path)`` / ``Edit(/path)`` rules are resolved against the file's folder
-    (with relative allow entries dropped when this option keeps paths from being read).
+    (with relative entries dropped that could re-open a path this option keeps from being
+    read).
 
     ``filesystem.allow``, ``deny`` and ``ask`` take paths or objects with a ``path``.
     ``deny`` closes a path for reads and writes, ``ask`` does so until the user allows it
-    (Claude Code 2.1.354 or later), and ``allow`` is the same as ``allowWrite``: it opens
-    nothing that a deny covers.
+    (Claude Code 2.1.354 or later). Both beat ``allow`` / ``allowWrite``, but ``denyRead``
+    doesn't: a path inside it that may be written can be read too, also if ``settings``
+    allows it. Use ``deny`` to keep a path closed.
+
+    Paths in this option have to be absolute or start with ``~/``. Claude Code doesn't
+    resolve others against ``cwd``: a relative ``deny`` protects nothing there.
     """
     debug_file: str | None = None
     """Write debug logs to a specific file path. Implicitly enables debug mode."""

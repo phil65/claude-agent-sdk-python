@@ -127,7 +127,6 @@ def _closed_to_reads(filesystem: dict[str, Any]) -> list[str]:
     """Return the paths that a sandbox ``filesystem`` block keeps commands from reading.
 
     Claude Code lets ``allowRead`` re-open them, also those in ``deny`` and ``ask``.
-    ``allow`` and ``allowWrite`` re-open nothing.
     """
     paths = [*_list_at(filesystem, "denyRead")]
     for entry in [*_list_at(filesystem, "deny"), *_list_at(filesystem, "ask")]:
@@ -279,13 +278,17 @@ def _list_at(node: Any, *keys: str) -> list[Any]:
 def make_paths_absolute(settings: dict[str, Any], folder: Path, sandbox: Any) -> None:
     """Rewrite, in place, the paths that are relative to a settings file's folder.
 
-    Those that allow access are dropped if the sandbox option keeps paths from being read.
+    Those that could re-open a path that the sandbox option keeps from being read are dropped.
     """
     # In settings sent as JSON text, Claude Code resolves them from a temporary folder.
     # Made absolute, an allowed path could reach a denied one, and through a link
     # no check would see it.
     option_filesystem = _without_none(sandbox).get("filesystem")
-    drop_allows = isinstance(option_filesystem, dict) and bool(_closed_to_reads(option_filesystem))
+    if not isinstance(option_filesystem, dict):
+        option_filesystem = {}
+    drop_reads = bool(_closed_to_reads(option_filesystem))
+    # What allows writes also allows reads in a denyRead, but not in a deny or ask.
+    drop_writes = bool(_list_at(option_filesystem, "denyRead"))
 
     def absolute_path(path: Any) -> Any:
         if not isinstance(path, str):
@@ -312,20 +315,24 @@ def make_paths_absolute(settings: dict[str, Any], folder: Path, sandbox: Any) ->
             return rule.replace("(", f"({rule_path(folder)}", 1)
         return rule
 
-    for keys, absolute in [
-        (("sandbox", "filesystem", "allowRead"), absolute_path),
-        (("sandbox", "filesystem", "allowWrite"), absolute_path),
-        (("sandbox", "filesystem", "denyRead"), absolute_path),
-        (("sandbox", "filesystem", "denyWrite"), absolute_path),
-        (("sandbox", "filesystem", "allow"), absolute_entry),
-        (("sandbox", "filesystem", "deny"), absolute_entry),
-        (("sandbox", "filesystem", "ask"), absolute_entry),
-        (("permissions", "allow"), absolute_rule),
-        (("permissions", "ask"), absolute_rule),
-        (("permissions", "deny"), absolute_rule),
+    for keys, absolute, drop in [
+        (("sandbox", "filesystem", "allowRead"), absolute_path, drop_reads),
+        (("sandbox", "filesystem", "allowWrite"), absolute_path, drop_writes),
+        (("sandbox", "filesystem", "denyRead"), absolute_path, False),
+        (("sandbox", "filesystem", "denyWrite"), absolute_path, False),
+        (("sandbox", "filesystem", "allow"), absolute_entry, drop_writes),
+        (("sandbox", "filesystem", "deny"), absolute_entry, False),
+        (("sandbox", "filesystem", "ask"), absolute_entry, False),
+        (("permissions", "allow"), absolute_rule, drop_writes),
+        (("permissions", "ask"), absolute_rule, False),
+        (("permissions", "deny"), absolute_rule, False),
     ]:
         entries = _list_at(settings, *keys)
-        if drop_allows and keys[-1].startswith("allow"):
+        if drop:
+            for entry in entries:
+                if paths := _list_at(entry, "path"):
+                    # Without its relative paths, or as it is (and dropped) if it has no others
+                    entry["path"] = [p for p in paths if absolute_path(p) == p] or paths
             entries[:] = [entry for entry in entries if absolute(entry) == entry]
         else:
             entries[:] = map(absolute, entries)
