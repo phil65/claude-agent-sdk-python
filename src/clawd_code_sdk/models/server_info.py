@@ -90,9 +90,12 @@ class ClaudeCodeCommandInfo(ClaudeCodeBaseModel):
     """Undocumented flag (CLI 2.1.341), not described upstream."""
 
     source: str | None = None
-    """Where the command comes from, so far "project", "user", "synced" or "workflow".
+    """The source named in parentheses at the end of ``description`` (internal to the CLI, not in
+    the SDK types).
 
-    Undocumented, CLI 2.1.358 sends it for some commands only.
+    Seen so far: "user", "project", "synced" (claude.ai) and "workflow"; git-ignored project
+    files, managed settings, CLI flags and plugins have values too. None if the description names
+    no source, as for most built-in commands and MCP prompts.
     """
 
 

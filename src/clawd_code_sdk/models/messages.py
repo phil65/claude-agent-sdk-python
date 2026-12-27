@@ -178,6 +178,30 @@ SDKMessageOrigin = Annotated[
 ]
 
 
+class UsageScopeLimit(TypedDict, total=False):
+    """Usage of a limit that some models have to themselves."""
+
+    utilization: float
+    resets_at: int | None
+    at_limit: bool
+    """Whether an ordinary request no longer fits under the limit, or it refused this one.
+
+    ``RateLimitInfo.status`` can still be "allowed" then.
+    """
+
+
+class UsageScopes(TypedDict, total=False):
+    """The limits that some models have to themselves.
+
+    The plan has none if there is no ``claimed`` and ``others`` is empty.
+    """
+
+    claimed: dict[str, Any] | None
+    """The limit the request counted toward, if any (not seen so far, so not typed)."""
+    others: dict[str, UsageScopeLimit]
+    """The rest, by the ``usage_scope`` ID of the organization usage API."""
+
+
 class RateLimitInfo(ClaudeCodeBaseModel):
     """Rate limit information."""
 
@@ -198,8 +222,12 @@ class RateLimitInfo(ClaudeCodeBaseModel):
     has_chargeable_saved_payment_method: bool | None = None
     unified_windows: dict[str, Any] | None = None
     """Per-window utilization/status (e.g. ``five_hour``, ``seven_day``); undocumented."""
-    usage_scopes: dict[str, Any] | None = None
-    """Limits per scope, with ``at_limit`` for each; undocumented (CLI 2.1.358)."""
+    usage_scopes: UsageScopes | None = None
+    """Limits that some models have to themselves (internal to the CLI, not in the SDK types).
+
+    None if the API response had no such data. It is not updated later: compare ``resets_at``
+    with the clock.
+    """
 
 
 class SDKPermissionDenial(TypedDict):
@@ -481,6 +509,26 @@ class SubagentStats(TypedDict):
     by_type: dict[str, Any]
 
 
+class ToolCallCounts(TypedDict, total=False):
+    """Numbers of tool calls by what they can do."""
+
+    read_only: int
+    """Calls the tool itself describes as only reading."""
+    sent: int
+    """Calls that send something to the user (``SendUserMessage``, ``PushNotification``, ...)."""
+    may_change: int
+    """Every other call."""
+
+
+class TurnToolCalls(TypedDict, total=False):
+    """Tool calls of the main conversation in a turn, refused ones apart."""
+
+    refused: ToolCallCounts
+    """Calls that never ran: denied by a rule, a hook, auto mode or the user."""
+    not_refused: ToolCallCounts
+    """Every other call, also failed ones. A denied call that may have run is in ``may_change``."""
+
+
 class AutoModeRuleMeta(TypedDict):
     """The auto-mode rule that decided a tool call."""
 
@@ -586,9 +634,14 @@ class BaseResultMessage(BaseMessage):
     tool_schema_build_detail: dict[str, float] | None = None
     message_normalization_detail: dict[str, float] | None = None
     request_build_detail: dict[str, float] | None = None
-    tool_calls: dict[str, Any] | None = None
-    """Counts of tool calls, e.g. ``refused`` ones by ``read_only`` / ``may_change``;
-    undocumented (CLI 2.1.358)."""
+    tool_calls: TurnToolCalls | None = None
+    """Tool calls of this turn, to spot one that was kept from acting (internal to the CLI, not
+    in the SDK types).
+
+    Only set if a call was refused. None says nothing: it is also left out for turns that
+    continue an earlier one or start with a command, and for results that cover several turns.
+    Calls of sub-agents, to-do lists and tool search are not counted.
+    """
 
 
 class ResultSuccessMessage(BaseResultMessage):
