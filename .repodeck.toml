@@ -24,6 +24,7 @@ type = "http-schema"
 url = "https://json.schemastore.org/claude-code-settings.json"
 format = "json-schema"
 pin_sha256 = "1aac9d6e2b36"
+notes = "SchemaStore revision 5e3e906 (2026-11-28), checked unchanged 2026-12-27."
 code = ["src/clawd_code_sdk/models/settings.py"]
 
 [[watch]]
@@ -31,7 +32,8 @@ name = "Upstream Python SDK (claude-agent-sdk-python)"
 type = "github-commits"
 repo = "anthropics/claude-agent-sdk-python"
 branch = "main"
-pin = "6194733"
+pin = "6194733" # read by scripts/upstream_since.sh
+notes = "Reviewed up to upstream v0.2.205 (2026-12-27)."
 code = ["src/clawd_code_sdk/_internal/", "src/clawd_code_sdk/models/"]
 
 [[tasks]]
